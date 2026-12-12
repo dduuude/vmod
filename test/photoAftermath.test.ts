@@ -62,6 +62,9 @@ describe('checking an aftermath photo', () => {
     expect(people('lina')).toBeUndefined()
     const stacked = checkAftermathPhoto(answer({ framing: 'together', people: [person('lina', 'On top'), person('reader', 'underneath')] }), many)
     expect(stacked?.people?.map(one => one.position)).toEqual(['on top', 'underneath'])
+    // A place said in the prompt's own words is the place it opens with.
+    const selfie = checkAftermathPhoto(answer({ people: [person('lina', 'in front, close to the viewer'), person('roxy', 'behind')] }), many)
+    expect(selfie?.people?.map(one => one.position)).toEqual(['in front', 'behind'])
     const sdxl = { ...many, engine: 'sdxl' as const }
     expect(checkAftermathPhoto(answer({ framing: 'together', people: [person('lina'), person('reader'), person('roxy')] }), sdxl)?.people)
       .toBeUndefined()

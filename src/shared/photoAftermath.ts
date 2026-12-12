@@ -3,7 +3,7 @@ import { describedPhotoTier, type PhotoTier } from './photoGate'
 import type { PhotoGender } from './photoGender'
 import { playerLookFieldProblem } from './photoPlayerLook'
 import {
-  ANIMA_PLACES, placesStand, SCENE_FRAMES, SCENE_READER_KEY, type AftermathFraming, type SceneFrame,
+  ANIMA_PLACES, placeSaid, placesStand, SCENE_FRAMES, SCENE_READER_KEY, type AftermathFraming, type SceneFrame,
   type ScenePhotoRosterPerson, type ScenePosition, type SceneShotKind
 } from './photoScene'
 import { ANIMA_GROUP_MAX, type PhotoEngine } from './photoSettings'
@@ -23,8 +23,51 @@ export interface AftermathPhotoCall {
   readerDrawn: boolean
   framings: readonly AftermathFraming[]
   ceiling: 'suggestive' | 'explicit'
-  /** Whether the scene was the night slot; a day scene is written as their time together. */
+  /** Whether somebody stayed the night with the reader; otherwise it is their time together. */
   night?: boolean
+  /** By candidate: when the photo was taken, what has happened since, and where they are now. */
+  partings?: Readonly<Record<string, string>>
+}
+
+/** Who stayed the night, and in whose room: the reader's, or the host's. */
+export interface AftermathStay {
+  stayed: readonly string[]
+  host: string | null
+}
+
+/** A candidate as their parting line names them. */
+export interface PartingPerson {
+  charId: string
+  firstName: string
+  gender: PhotoGender
+}
+
+function joined(names: readonly string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
+/**
+ * One candidate's parting, as they would send the photo: when it was taken, who left whose room
+ * since, and that they are now in their own room.
+ */
+export function aftermathParting(
+  person: PartingPerson, others: readonly PartingPerson[], stay: AftermathStay | null, night: boolean
+): string {
+  const [they, their] = person.gender === 'male' ? ['he', 'his'] : ['she', 'her']
+  const name = person.firstName
+  const nameOf = (charId: string): string | undefined => others.find(one => one.charId === charId)?.firstName
+  const taken = stay ? 'last night or this morning, before anyone left' : night ? 'earlier this evening' : 'earlier today'
+  const now = `As ${name} sends it, ${they} is ${stay?.host === person.charId ? 'still' : 'back'} in ${their} own room.`
+  const since = ((): string => {
+    if (!stay || !stay.stayed.includes(person.charId)) return 'they have gone their separate ways'
+    const guests = stay.stayed.filter(id => id !== person.charId && id !== stay.host)
+      .map(nameOf).filter((name): name is string => Boolean(name))
+    if (stay.host === null) return `${joined([name, ...guests])} left the reader's room this morning`
+    if (stay.host === person.charId) return `${joined(['the reader', ...guests])} left ${name}'s room this morning`
+    const host = nameOf(stay.host)
+    return `${joined([name, 'the reader', ...guests])} left ${host ? `${host}'s` : 'that'} room this morning`
+  })()
+  return `The photo is from ${taken}. Since then, ${since}. ${now}`
 }
 
 /** One person in an aftermath photo, the reader by {@link SCENE_READER_KEY}. */
@@ -117,12 +160,12 @@ export function aftermathPhotoRequest(call: AftermathPhotoCall): StructuredReque
   const it = night ? 'the night' : 'their time together'
   return {
     system: [
-      `A scene has just ended. Decide whether the reader ${night ? 'spent the night with' : 'slept with'} one of the candidates, and whether one of them now texts the reader a photo of it a few minutes later, privately. Return photo: false when the summary does not show they slept together, or when none of them would send one. No photo is a normal answer.`,
+      `A scene has just ended. Decide whether the reader ${night ? 'spent the night with' : 'slept with'} one of the candidates, and whether one of them texts the reader a photo of it afterwards, privately. Return photo: false when the summary does not show they slept together, or when none of them would send one. No photo is a normal answer.`,
       `Answer with a candidate key as the sender, never a name. When several shared ${it}, pick the one most likely to text first.`,
-      `Write texts as one to three short texts in the sender's own voice, looking back on ${it} the way they would text the reader a few minutes later. Plain texting: no stage directions, no actions, no quotation marks. They should read like somebody who just sent that picture, without describing it.`,
+      `Write texts as one to three short texts in the sender's own voice, looking back on ${it}.${call.partings ? ' Each candidate\'s parting says when the photo was taken, what has happened since and where they are as they send it: the texts are sent then and there.' : ''} Plain texting: no stage directions, no actions, no quotation marks. They should read like somebody who just sent that picture, without describing it.`,
       `Pick the photo's moment from after ${it}${explicit ? ', or during it' : ''}: ${night ? "the sender in bed or in the reader's shirt, the two of them tangled in the sheets" : "the sender still where it happened, in the reader's shirt, or getting dressed again"}, a mirror selfie${explicit && anima ? ', or a moment of the act itself' : ''}.`,
       `Set framing to one of: ${call.framings.map(framing => FRAMING_LINES[framing]).join(' ')}`,
-      'Write moment as one full sentence setting the picture, with no names: the place and its light at this hour, and what each person in it wears or that they are bare. A mirror only where the place has one. Say what is bare in plain words; coy wording draws a coy picture.',
+      'Write moment as one full sentence setting the picture, with no names: the place and its light at the hour it was taken, and what each person in it wears or that they are bare. A mirror only where the place has one. Say what is bare in plain words; coy wording draws a coy picture.',
       ...peopleLines(anima, explicit),
       `Set tier to what the picture is: "everyday" with nothing on show, "suggestive" for underwear, a shirt and nothing else, or bare skin under a sheet${explicit ? ', "explicit" for nudity or the act itself. A moment during the act is explicit' : '. Nothing past suggestive: no nudity and never the act itself, only the after'}.`,
       ...(drawnReader ? [
@@ -133,7 +176,10 @@ export function aftermathPhotoRequest(call: AftermathPhotoCall): StructuredReque
     user: JSON.stringify({
       summary: call.summary,
       reader: { names: call.reader.names, ...(call.reader.gender ? { gender: call.reader.gender } : {}) },
-      candidates: call.candidates
+      candidates: call.partings
+        ? Object.fromEntries(Object.entries(call.candidates).map(([key, entry]) =>
+          [key, call.partings?.[key] ? { ...entry, parting: call.partings[key] } : entry]))
+        : call.candidates
     }),
     schema: {
       name: 'aftermath_photo',
@@ -260,7 +306,7 @@ export function aftermathPeople(
     if (!action) return
     const lookingAt = anima ? text(one?.looking_at, 200) : ''
     people.push({ key, action, ...(lookingAt ? { lookingAt } : {}) })
-    said.push(text(one?.position, 40).toLowerCase())
+    said.push(placeSaid(text(one?.position, 40)))
   }
   const keys = people.map(person => person.key)
   const characters = keys.filter(key => key !== SCENE_READER_KEY).length

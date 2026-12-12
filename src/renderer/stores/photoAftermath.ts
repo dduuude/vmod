@@ -1,9 +1,10 @@
 import {
   characterInfo, currentRun, isFeedContact, runStale, sendLateText, type SlotSettled
 } from '@vx/modkit/renderer'
-import { charKeyOf, readerGenderOf } from '@vx/modkit/shared'
+import { charKeyOf, readerGenderOf, type Character } from '@vx/modkit/shared'
 import {
-  aftermathCandidates, aftermathFramings, checkAftermathPhoto, type AftermathPhotoCall
+  aftermathCandidates, aftermathFramings, aftermathParting, checkAftermathPhoto, type AftermathPhotoCall,
+  type AftermathStay
 } from '../../shared/photoAftermath'
 import { genderOf } from '../../shared/photoGender'
 import { PLAYER_LOOK_FIELDS, type PlayerLook } from '../../shared/photoPlayerLook'
@@ -26,6 +27,22 @@ const requested = new WeakMap<object, Set<string>>()
 /** A look with nothing in its portrait fields draws nobody in particular. */
 function lookFilled(look: PlayerLook): boolean {
   return PLAYER_LOOK_FIELDS.some(field => look[field].trim())
+}
+
+/**
+ * Who stayed the night and where, as a mod that keeps stay-overs writes it on the ledger: the
+ * girl he stayed with, any others, and his room or hers. Null where nobody stayed.
+ */
+function stayOf(ledger: SlotSettled['ledger'], cast: readonly Character[]): AftermathStay | null {
+  const { stayedOverWith, alsoStayedOver, stayedOverIn } = (ledger ?? {}) as Record<string, unknown>
+  if (stayedOverIn !== 'hisRoom' && stayedOverIn !== 'herRoom') return null
+  const idOf = (key: unknown): string | undefined =>
+    cast.find(person => charKeyOf(person.firstName, person.lastName) === key)?.charId
+  const first = idOf(stayedOverWith)
+  if (!first) return null
+  const others = (Array.isArray(alsoStayedOver) ? alsoStayedOver : [alsoStayedOver])
+    .map(idOf).filter((id): id is string => Boolean(id) && id !== first)
+  return { stayed: [first, ...others], host: stayedOverIn === 'herRoom' ? first : null }
 }
 
 /**
@@ -58,6 +75,7 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
   slots.add(slot)
   requested.set(run, slots)
 
+  const stay = stayOf(ledger, closingCast)
   const game = photoGame()
   const live = currentPhotoConfiguration()
   const config = live?.settings
@@ -77,7 +95,12 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
       readerDrawn,
       framings: aftermathFramings(engine, readerDrawn, currentPhotoPpmState() === 'installed'),
       ceiling: noExplicitPhotos() ? 'suggestive' : 'explicit',
-      night: time === 1
+      night: stay !== null,
+      partings: Object.fromEntries(senders.map(person => [person.charId, aftermathParting(
+        { charId: person.charId, firstName: person.firstName, gender: genderOf(person) },
+        closingCast.map(one => ({ charId: one.charId, firstName: one.firstName, gender: genderOf(one) })),
+        stay, time === 1
+      )]))
     }
     const answer = await photoInvoke('aftermathPhoto', [call])
     if (!answer.ok || runStale(run) || !canSendPhotos()) return

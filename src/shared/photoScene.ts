@@ -48,6 +48,16 @@ export const POSITION_ORDER: readonly ScenePosition[] = [
 ]
 
 /**
+ * The place an answer gives someone, read by its opening words: the prompt's own wording, such as
+ * "in front, close to the viewer", is the place it starts with.
+ */
+export function placeSaid(raw: string): string {
+  const said = raw.trim().toLowerCase()
+  const places = [...ROW_PLACES, ...STACKED_POSITIONS].sort((a, b) => b.length - a.length)
+  return places.find(place => new RegExp(`^${place}\\b`).test(said)) ?? said
+}
+
+/**
  * Whether a group's places stand as a set: everybody has one, the row's places are the ones its
  * size has and all differ, and only "behind" is shared.
  */
@@ -289,7 +299,7 @@ export function checkScenePhoto(
     const holding = text(one.holding, 160)
     const lookingAt = text(one.looking_at, 200)
     people.push({ key, description, ...(holding ? { holding } : {}), ...(lookingAt ? { lookingAt } : {}) })
-    said.push(text(one.position, 40).toLowerCase())
+    said.push(placeSaid(text(one.position, 40)))
   }
   const keys = people.map(person => person.key)
   if (!keys.length || keys.length > pictureLimit(call.engine, call.limit, byPoster)) return null

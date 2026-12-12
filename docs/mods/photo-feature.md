@@ -176,7 +176,9 @@ taken and its frame; a picture the poster took of the others is kept in the post
 ## After a night together
 
 When a scene ends with you and a character having slept together, she can text you right after
-with a photo of it. After a day scene she looks back on your time together rather than a night. It goes to your DMs, never the feed, so one scene can leave both a feed photo and this
+with a photo of it. Unless she stayed the night, she looks back on your time together rather than a night.
+Her texts know when the photo is from, who has left whose room since and that she is in her own
+room as she sends it. It goes to your DMs, never the feed, so one scene can leave both a feed photo and this
 one. Photo asks when the scene's ledger records sex with her, or after a night scene with your
 partner, a friend with benefits or someone you have slept with. The recap decides, and there may
 be no photo.
@@ -282,6 +284,9 @@ If a photo leaves out a pose or a gesture her sentence asked for, look in `data/
 - When everyone in an Anima photo has fair skin, it is kept fair.
 - After a night together, she can text you a photo of it in your DMs, with you in it when your
   engine's scene-photo switch is on. On Anima, others who shared the night can be in it too.
+- Her texts are written from her own room after you part, and say when the photo is from.
+- A selfie's places are kept when the model words them the way the prompt does.
+- Someone bare under the covers is drawn under a bedsheet, not wearing one.
 - A photo drawn by the other engine hides **Redraw with same seed**.
 - An SDXL photo of two draws each person with their own LoRA, as a photo of one does.
 - A redraw asks first when it would lose or change the photo's LoRA.

@@ -1849,13 +1849,18 @@ export function photoPersonLabels(people: readonly Character[]): string[] {
 const ANIMA_STATE_TAG =
   /nude|undress|^bare |barefoot|breasts out|bottomless|topless|uncensored|pull|aside|lift|cleavage|navel|thighs|midriff|no panties|exposed/
 
+const NAKED_SHEET = /^naked[ _]sheet$/
+
 /**
  * One person as the picture shows them: who they are, their look, what they wear and how much of
  * it, as one run of words that their own action follows.
  */
 function animaPerson(person: Character, worn: readonly string[], article: 'a' | 'A'): string {
-  const clothes = worn.filter(tag => !ANIMA_STATE_TAG.test(tag))
-  const state = worn.filter(tag => ANIMA_STATE_TAG.test(tag))
+  // A sheet over someone bare is where they lie, not a garment: worn, it is drawn as a dress.
+  const sheet = worn.some(tag => NAKED_SHEET.test(tag))
+  const kept = worn.filter(tag => !NAKED_SHEET.test(tag))
+  const clothes = kept.filter(tag => !ANIMA_STATE_TAG.test(tag))
+  const state = [...kept.filter(tag => ANIMA_STATE_TAG.test(tag)), ...(sheet ? ['covered by a bedsheet'] : [])]
   return [
     `${article} ${personWord(person)} with ${animaLook(person).join(', ')}`,
     ...(clothes.length ? [`wearing ${clothes.join(', ')}`] : []),
