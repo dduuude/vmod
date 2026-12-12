@@ -29,7 +29,7 @@ import {
 } from '../../shared/photoTypes'
 import { photoGenerationOn, photoSwitches, PHOTO_FEATURE_ID } from '../../shared/photoSwitches'
 import { isPhotoTier, type PhotoTier } from '../../shared/photoGate'
-import { animaFramingTags, buildAnimaPhotoPrompt, buildDuoPhotoPrompt, buildPhotoPrompt, duoOrder, faceHalfOf, sceneDuoParts, scenePhotoSentence, scenePhotoText, sceneShotTags, soloOrientationOf, withAftermathTags } from '../../shared/photoPrompt'
+import { animaFramingTags, buildAnimaPhotoPrompt, buildDuoPhotoPrompt, buildPhotoPrompt, duoOrder, faceHalfOf, sceneDuoParts, scenePhotoSentence, scenePhotoText, sceneShotTags, sceneWardrobeTexts, soloOrientationOf, withAftermathTags } from '../../shared/photoPrompt'
 import { unreadPhotoParts } from '../../shared/photoPose'
 import {
   beginPhotoFile, copyPhotoFile, dropPhotoTwins, findPhotoImage, findPhotoSidecar,
@@ -769,7 +769,7 @@ async function generateAnimaPhoto(
   const prompts = overrides.engine === 'anima' && overrides.prompts
     ? { positive: overrides.prompts.positive, negative: overrides.prompts.negative }
     : withAftermathTags(buildAnimaPhotoPrompt(body, tier, scene, sceneFixedOutfit(shot), Boolean(shot && !shot.framing),
-      sceneShotTags(shot, people.length)), shot, tier)
+      sceneShotTags(shot, people.length), sceneWardrobeTexts(shot, people)), shot, tier)
   const orientation = overrides.orientation ?? (group ? 'wide'
     : soloOrientationOf(animaFramingTags(body[0], tier, scene).join(', '), Math.random()))
   const lora = settings.lora && !overrides.noLora ? { name: settings.lora, weight: settings.loraWeight } : undefined
@@ -996,7 +996,8 @@ export async function photoInfo(
       recorded: false, engine: 'anima', seed, tier, orientation: shape,
       ...withAftermathTags(buildAnimaPhotoPrompt(await photoPeopleWithBody(sceneDressed(subject, shot, tier),
         others.map(person => sceneDressed(person, shot, tier))), tier, scene,
-        sceneFixedOutfit(shot), Boolean(shot && !shot.framing), sceneShotTags(shot, pictured.length)), shot, tier),
+        sceneFixedOutfit(shot), Boolean(shot && !shot.framing), sceneShotTags(shot, pictured.length),
+        sceneWardrobeTexts(shot, [subject, ...others])), shot, tier),
       ...(lora ? { lora: { name: lora, weight: loraWeight } } : {})
     }
   }

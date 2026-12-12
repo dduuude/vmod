@@ -1354,6 +1354,16 @@ export function scenePhotoSentence(shot: ScenePhotoShot, id: string, people: rea
   return stripSceneNames((shot.people.find(moment => moment.key === id)?.description ?? '').replace(EVERYDAY_CLOTHES, ' '), people)
 }
 
+/**
+ * What each person's clothes are chosen from: the shared place and their own action, so one
+ * person's words never dress another. An older aftermath photo, one moment for everybody, has none.
+ */
+export function sceneWardrobeTexts(shot: ScenePhotoShot | undefined, people: readonly Character[]): string[] | undefined {
+  if (!shot || (shot.framing && !shot.place)) return
+  const place = stripSceneNames(shot.place ?? '', people)
+  return people.map(person => `${place} ${scenePhotoSentence(shot, person.charId, people)}`.trim())
+}
+
 /** Each group position as the prompt opens a person with it. */
 const POSITION_WORDS: Record<ScenePosition, string> = {
   left: 'On the left',
@@ -1566,6 +1576,8 @@ export interface DuoParts {
   taker?: 0 | 1
   frame?: Framing
   shot?: ScenePhotoShot['shot']
+  /** What each half's clothes are chosen from. */
+  dressedBy?: [string, string]
 }
 
 /** How each frame is cropped on SDXL: as the framing that draws `upper_body`, `cowboy_shot` or `full_body`. */
@@ -1591,7 +1603,9 @@ export function sceneDuoParts(shot: ScenePhotoShot | undefined, left: Character,
     return holding ? `(holding ${holding}:1.3)` : ''
   }
   const taker = shot.shot === 'selfie' ? people.findIndex(person => person.charId === shot.poster) : -1
+  const dressedBy = sceneWardrobeTexts(shot, people)
   return {
+    ...(dressedBy ? { dressedBy: [dressedBy[0], dressedBy[1]] as [string, string] } : {}),
     individual: [half(left), half(right)],
     holding: [held(left), held(right)],
     ...(taker === 0 || taker === 1 ? { taker } : {}),
@@ -1630,7 +1644,7 @@ export function buildDuoPhotoPrompt(
   individual?: readonly [string, string],
   fixedOutfitId?: string,
   close = false,
-  parts?: Pick<DuoParts, 'holding' | 'taker' | 'frame' | 'shot'>
+  parts?: Pick<DuoParts, 'holding' | 'taker' | 'frame' | 'shot' | 'dressedBy'>
 ): DuoPhotoPrompts {
   const named = withoutNames(
     sender,
@@ -1670,8 +1684,8 @@ export function buildDuoPhotoPrompt(
     return duoHalf(person, tier, own, framing.framing, ownPosture,
       [...ownPose.filter(tag => !DUO_POSTURE.has(tag)), ...shared, ...hand, own],
       person.charId === fixedOutfitId ? person.outfit : undefined,
-      // Clothes are chosen from the shared place too: the water or a set it names is everyone's.
-      `${scene} ${own}`)
+      // Clothes are chosen from the shared place and this person's own action.
+      parts?.dressedBy?.[index] ?? own)
   }
   // What each holds goes in their own half, weighted, so it stays in their hand.
   const hands = (index: 0 | 1): string[] => [
@@ -1906,7 +1920,8 @@ export function buildAnimaPhotoPrompt(
   scene: string,
   fixedOutfitId?: string,
   ownOutfits = false,
-  shotTags: { positive: readonly string[]; negative: readonly string[] } = { positive: [], negative: [] }
+  shotTags: { positive: readonly string[]; negative: readonly string[] } = { positive: [], negative: [] },
+  dressedBy?: readonly string[]
 ): PhotoPrompts {
   const [first] = people
   const solo = people.length === 1
@@ -1925,10 +1940,14 @@ export function buildAnimaPhotoPrompt(
   const framing = framingOf(plain) ?? framingInTags(pose.tags) ?? (AT_TABLE.test(plain) ? 'waist' : null)
   // A scene photo's actions say what people do; their clothes are their own outfits.
   const dressed = !ownOutfits && describesClothing(plain)
-  // Each person's clothes for the tier, cut to what the framing shows, or what an explicit
-  // photo leaves on.
-  const outfits = people.map(person => wardrobeForPhoto(person, tier, plain, dressed, framing,
-    person.charId === fixedOutfitId ? person.outfit : undefined))
+  // Each person's clothes for the tier, chosen from their own words where a scene gives them,
+  // cut to what the framing shows, or what an explicit photo leaves on.
+  const outfits = people.map((person, index) => {
+    const own = dressedBy?.[index]
+    const text = own === undefined ? plain : shopNotDrink(drinkNotLiquid(plainColours(own)))
+    return wardrobeForPhoto(person, tier, text, own === undefined ? dressed : !ownOutfits && describesClothing(text),
+      framing, person.charId === fixedOutfitId ? person.outfit : undefined)
+  })
   const worn = outfits.map(outfit => outfit.tags.map(animaTag).filter(Boolean))
   // The sentence no longer names an outfit the words now spell out, and loses its full stop so
   // what follows it reads on.

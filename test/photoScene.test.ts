@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkScenePhoto, sceneDressed, scenePhotoReader, sceneReaderPerson, type ScenePhotoCall } from '../src/shared/photoScene'
-import { buildPhotoPrompt, duoOrder, scenePhotoText } from '../src/shared/photoPrompt'
+import { buildAnimaPhotoPrompt, buildDuoPhotoPrompt, buildPhotoPrompt, duoOrder, sceneDuoParts, scenePhotoText, sceneWardrobeTexts } from '../src/shared/photoPrompt'
 import { character } from './fixtures'
 import { emptyPlayerLook, parsePlayerLook, rerollPlayerLook, SCENE_LOOK_FIELDS } from '../src/shared/photoPlayerLook'
 import { normalizePhoto } from '../src/shared/photoTypes'
@@ -82,6 +82,25 @@ describe('checking an after-scene photo', () => {
     expect(solo).toContain('blazer')
     expect(solo).not.toContain('gym')
     expect(sceneDressed({ ...sara, charId: 'b' }, court, 'everyday')).not.toHaveProperty('sceneSet')
+
+    // One person's swimsuit never dresses the other, on either engine.
+    const mia = character({ charId: 'a', firstName: 'Mia', outfit: ['blazer'], peOutfit: ['red_gym_shirt'], swimOutfit: ['red_swimsuit'] })
+    const ivy = character({ charId: 'b', firstName: 'Ivy', outfit: ['cardigan'], peOutfit: ['blue_gym_shirt'], swimOutfit: ['blue_swimsuit'] })
+    const swim = { ...court, people: [
+      { ...court.people[0], description: 'She waves in her swimsuit' },
+      { ...court.people[1], description: 'She laughs' }
+    ] }
+    const pair = [sceneDressed(mia, swim, 'everyday'), sceneDressed(ivy, swim, 'everyday')] as const
+    const group = buildAnimaPhotoPrompt(pair, 'everyday', scenePhotoText(swim, pair), undefined, true, undefined,
+      sceneWardrobeTexts(swim, pair)).positive
+    expect(group).toMatch(/red.swimsuit/)
+    expect(group).toMatch(/blue.gym.shirt/)
+    expect(group).not.toMatch(/blue.swimsuit/)
+    const parts = sceneDuoParts(swim, pair[0], pair[1])!
+    const duo = buildDuoPhotoPrompt(pair[0], pair[1], 'everyday', scenePhotoText(swim, pair), 'ppm', parts.individual,
+      undefined, false, parts)
+    expect(duo.right).toContain('blue_gym_shirt')
+    expect(duo.right).not.toContain('blue_swimsuit')
 
     const broken = { ...shot!, shot: 'portrait', frame: 'knees', poster: 7, people: shot!.people.map((one, index) => index ? one : { ...one, position: 'behind the bar' }) }
     const loaded = normalizePhoto({ tier: 'everyday', sceneShot: broken }, {})?.sceneShot
