@@ -1,7 +1,7 @@
 import type { Character, StructuredRequest } from '@vx/modkit/shared'
 import { emptyPlayerLook, parsePlayerLook, playerLookFieldProblem, playerPerson, type PlayerLook } from './photoPlayerLook'
 import type { PhotoGender } from './photoGender'
-import type { SceneDressedCharacter } from './photoWardrobe'
+import { photoNamedSet, type SceneDressedCharacter } from './photoWardrobe'
 import { ANIMA_GROUP_MAX, isPhotoEngine, type PhotoEngine } from './photoSettings'
 
 export const SCENE_READER_KEY = 'reader'
@@ -443,11 +443,13 @@ const BED_COVERS = /\b(?:(?:bed)?sheets?|duvet|blankets?|covers|comforter|quilt)
 const NOTHING_ON = /\b(?:bare|naked|nude|nothing on|undressed|topless|shirtless)\b/i
 
 /**
- * Someone as a scene photo dresses them. In a PE class a character is in their PE kit unless the
+ * Someone as a scene photo dresses them. A set their own words name is theirs. In a PE class a character is in their PE kit unless the
  * picture names another set or is in the water. Someone an aftermath moment has bare
  * under the covers, short of explicit, has their clothes left out and the sheet covers them.
  */
 export function sceneDressed(person: Character, shot: ScenePhotoShot | undefined, tier: string): SceneDressedCharacter {
+  const named = photoNamedSet(person, shot?.people.find(one => one.key === person.charId)?.description ?? '')
+  if (named) return { ...person, sceneSet: named }
   if (shot?.classOutfit === 'pe' && person.peOutfit.length) return { ...person, sceneOutfit: person.peOutfit }
   if (!shot?.framing || tier === 'explicit') return person
   const said = `${shot.place ?? ''} ${shot.people.find(one => one.key === person.charId)?.description ?? ''}`

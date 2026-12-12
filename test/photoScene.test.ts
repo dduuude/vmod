@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkScenePhoto, sceneDressed, scenePhotoReader, sceneReaderPerson, type ScenePhotoCall } from '../src/shared/photoScene'
-import { duoOrder } from '../src/shared/photoPrompt'
+import { buildPhotoPrompt, duoOrder, scenePhotoText } from '../src/shared/photoPrompt'
+import { character } from './fixtures'
 import { emptyPlayerLook, parsePlayerLook, rerollPlayerLook, SCENE_LOOK_FIELDS } from '../src/shared/photoPlayerLook'
 import { normalizePhoto } from '../src/shared/photoTypes'
 import { photoWardrobe } from '../src/shared/photoWardrobe'
@@ -70,6 +71,17 @@ describe('checking an after-scene photo', () => {
     expect(photoWardrobe(inPe, 'laughing in her everyday clothes', false, false)).toEqual(['blazer'])
     expect(photoWardrobe(inPe, 'splashing in the pool', false, true)).toEqual(['bikini'])
     expect(photoWardrobe(sceneDressed(kit, shot, 'everyday'), 'laughing at a joke', false, false)).toEqual(['blazer'])
+
+    // Everyday clothes said of one person survive into their prompt, though the words are dropped.
+    const sara = character({ charId: 'a', outfit: ['blazer'], peOutfit: ['striped_gym_shirt'] })
+    const court = { ...pe, place: 'on a dry basketball court', people: [
+      { ...pe.people[0], key: 'a', description: 'She waves in her everyday clothes' },
+      { ...pe.people[1], key: 'b', description: 'She waves' }
+    ] }
+    const solo = buildPhotoPrompt(sceneDressed(sara, court, 'everyday'), 'everyday', scenePhotoText(court, [sara])).positive
+    expect(solo).toContain('blazer')
+    expect(solo).not.toContain('gym')
+    expect(sceneDressed({ ...sara, charId: 'b' }, court, 'everyday')).not.toHaveProperty('sceneSet')
 
     const broken = { ...shot!, shot: 'portrait', frame: 'knees', poster: 7, people: shot!.people.map((one, index) => index ? one : { ...one, position: 'behind the bar' }) }
     const loaded = normalizePhoto({ tier: 'everyday', sceneShot: broken }, {})?.sceneShot
