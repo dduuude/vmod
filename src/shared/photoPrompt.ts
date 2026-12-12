@@ -1161,7 +1161,8 @@ function duoHalf(
   framing: Framing,
   posture: readonly string[],
   extra: readonly string[],
-  fixedOutfit?: readonly string[]
+  fixedOutfit?: readonly string[],
+  dressedBy: string = scene
 ): { prompt: string; worn: string; names: readonly string[] } {
   const bare = tier === 'explicit'
   const dressed = bare && describesClothing(scene)
@@ -1172,7 +1173,7 @@ function duoHalf(
   const appearance = photoAppearance(girl, scene)
     .filter((tag) => !alone(tag))
     .map((tag) => (isHairColourTag(tag) ? `(${tag}:1.3)` : tag))
-  const selected = wardrobeForPhoto(girl, tier, scene, dressed, framing, fixedOutfit)
+  const selected = wardrobeForPhoto(girl, tier, dressedBy, dressed, framing, fixedOutfit)
   const body = bodyTagsFor(
     bodyOf(girl),
     scene,
@@ -1668,7 +1669,9 @@ export function buildDuoPhotoPrompt(
     const ownPosture = ownPose.filter(tag => DUO_POSTURE.has(tag))
     return duoHalf(person, tier, own, framing.framing, ownPosture,
       [...ownPose.filter(tag => !DUO_POSTURE.has(tag)), ...shared, ...hand, own],
-      person.charId === fixedOutfitId ? person.outfit : undefined)
+      person.charId === fixedOutfitId ? person.outfit : undefined,
+      // Clothes are chosen from the shared place too: the water or a set it names is everyone's.
+      `${scene} ${own}`)
   }
   // What each holds goes in their own half, weighted, so it stays in their hand.
   const hands = (index: 0 | 1): string[] => [

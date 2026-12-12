@@ -114,6 +114,9 @@ function namedWardrobe(
   return saysAny(text, MAIN_NAMES) ? { tags: character.outfit, names: MAIN_NAMES } : null
 }
 
+/** A character as a scene photo has them: `sceneOutfit` is what the scene had them in, where not their main outfit. */
+export type SceneDressedCharacter = Character & { sceneOutfit?: readonly string[] }
+
 /** Only a named set whose tags dress her can replace its name in the prompt. */
 export function photoWardrobeNames(character: Character, caption: string): readonly string[] {
   const set = namedWardrobe(character, caption.toLowerCase())
@@ -126,10 +129,11 @@ export function photoWardrobeNames(character: Character, caption: string): reado
  *
  * In order: a custom set named by its name; her swimsuit, PE kit or everyday clothes named
  * outright; the place or activity one of them is for, where the caption names no clothes of its
- * own; and otherwise her main outfit, unless the caption has dressed her itself.
+ * own; and otherwise what the scene had her in, her main outfit unless it says otherwise, unless
+ * the caption has dressed her itself.
  */
 export function photoWardrobe(
-  character: Character,
+  character: SceneDressedCharacter,
   caption: string,
   captionDressesHer: boolean,
   swimwearAllowed: boolean
@@ -139,15 +143,16 @@ export function photoWardrobe(
   const named = namedWardrobe(character, text)
   if (named) return named.tags
 
+  const usual = character.sceneOutfit ?? character.outfit
   if (captionDressesHer) {
-    const removed = removedGarments(character.outfit, text)
+    const removed = removedGarments(usual, text)
     const remaining = removed.reduce((words, noun) => words.replace(removalPattern(noun), ''), text)
     if (removed.length === 0 || saysAny(remaining, GARMENT_NOUNS)) return null
-    return character.outfit
+    return usual
   }
   if (swimwearAllowed && saysAny(text, SWIM_PLACES)) return swimWardrobe(character)
   if (saysAny(text, PE_PLACES)) return outfitTagsFor(character, 'pe')
-  return character.outfit
+  return usual
 }
 
 /** Garments a described item can identify within a set; accessories alone do not select one. */

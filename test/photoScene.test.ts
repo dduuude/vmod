@@ -3,6 +3,7 @@ import { checkScenePhoto, sceneDressed, scenePhotoReader, sceneReaderPerson, typ
 import { duoOrder } from '../src/shared/photoPrompt'
 import { emptyPlayerLook, parsePlayerLook, rerollPlayerLook, SCENE_LOOK_FIELDS } from '../src/shared/photoPlayerLook'
 import { normalizePhoto } from '../src/shared/photoTypes'
+import { photoWardrobe } from '../src/shared/photoWardrobe'
 
 const person = { firstName: 'Alex', gender: 'female', look: [], clothes: [] } as const
 const anima: ScenePhotoCall = {
@@ -63,8 +64,12 @@ describe('checking an after-scene photo', () => {
     expect(normalizePhoto({ tier: 'everyday', sceneShot: pe }, {})?.sceneShot?.classOutfit).toBe('pe')
     expect(normalizePhoto({ tier: 'everyday', sceneShot: { ...shot!, classOutfit: 'swim' } }, {})?.sceneShot).not.toHaveProperty('classOutfit')
     const kit = { charId: 'a', outfit: ['blazer'], peOutfit: ['gym shorts'], swimOutfit: ['bikini'] } as unknown as Parameters<typeof sceneDressed>[0]
-    expect(sceneDressed(kit, pe, 'everyday').outfit).toEqual(['gym shorts'])
-    expect(sceneDressed(kit, shot, 'everyday').outfit).toEqual(['blazer'])
+    const inPe = sceneDressed(kit, pe, 'everyday')
+    expect(photoWardrobe(inPe, 'laughing at a joke', false, false)).toEqual(['gym shorts'])
+    // A set the picture names, or the water, still wins over the kit.
+    expect(photoWardrobe(inPe, 'laughing in her everyday clothes', false, false)).toEqual(['blazer'])
+    expect(photoWardrobe(inPe, 'splashing in the pool', false, true)).toEqual(['bikini'])
+    expect(photoWardrobe(sceneDressed(kit, shot, 'everyday'), 'laughing at a joke', false, false)).toEqual(['blazer'])
 
     const broken = { ...shot!, shot: 'portrait', frame: 'knees', poster: 7, people: shot!.people.map((one, index) => index ? one : { ...one, position: 'behind the bar' }) }
     const loaded = normalizePhoto({ tier: 'everyday', sceneShot: broken }, {})?.sceneShot
