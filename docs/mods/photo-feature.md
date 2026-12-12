@@ -285,7 +285,8 @@ If a photo leaves out a pose or a gesture her sentence asked for, look in `data/
 - After a night together, she can text you a photo of it in your DMs, with you in it when your
   engine's scene-photo switch is on. On Anima, others who shared the night can be in it too.
 - Her texts are written from her own room after you part, and say when the photo is from.
-- A selfie's places are kept when the model words them the way the prompt does.
+- An Anima photo of more than one person, up to four, keeps everyone's places when the model words
+  one the way the prompt does.
 - Someone bare under the covers is drawn under a bedsheet, not wearing one.
 - A photo drawn by the other engine hides **Redraw with same seed**.
 - An SDXL photo of two draws each person with their own LoRA, as a photo of one does.
