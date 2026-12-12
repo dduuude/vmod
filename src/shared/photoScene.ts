@@ -102,6 +102,8 @@ export interface ScenePhotoShot {
   /** Who posted or sent it; out of {@link people} when they took it of the others. */
   poster?: string
   frame?: SceneFrame
+  /** The scene was a PE class: the characters in it wear their PE kit unless the picture says otherwise. */
+  classOutfit?: 'pe'
 }
 
 export interface ScenePhotoCall {
@@ -110,6 +112,8 @@ export interface ScenePhotoCall {
   summary: string
   roster: Readonly<Record<string, ScenePhotoRosterPerson>>
   cooldown: readonly (readonly string[])[]
+  /** The scene was a PE class. */
+  classOutfit?: 'pe'
   /** Who may post a photo with the reader in it: the characters at least friends with the reader. */
   readerPosters?: readonly string[]
   /** The replies under the post, as the mod drawing comments asks for them: its rules and its field. */
@@ -186,6 +190,7 @@ export function scenePhotoRequest(call: ScenePhotoCall): StructuredRequest {
       POSING,
       `Show ${people}${byPoster < most ? `, or at most ${byPoster} for by_poster, since the poster counts` : ''}.`,
       PEOPLE,
+      ...(call.classOutfit === 'pe' ? ['The scene is a PE class: everyone in it wears gym clothes, or swimwear in the water.'] : []),
       ...(anima ? [ANIMA_PLACES] : most === 2 ? [PAIR_LINES] : []),
       ...(reader ? [
         anima ? 'Include the reader only in a moment they took part in with at least one character.'
@@ -385,7 +390,8 @@ export function readScenePhoto(value: unknown): ScenePhotoShot | undefined {
     ...(Object.keys(focus).length ? { focus } : {}),
     ...(shot ? { shot } : {}),
     ...(posterKept ? { poster: posterKept } : {}),
-    ...(frame ? { frame } : {})
+    ...(frame ? { frame } : {}),
+    ...(!framing && raw.classOutfit === 'pe' ? { classOutfit: 'pe' as const } : {})
   }
 }
 
@@ -436,10 +442,12 @@ const BED_COVERS = /\b(?:(?:bed)?sheets?|duvet|blankets?|covers|comforter|quilt)
 const NOTHING_ON = /\b(?:bare|naked|nude|nothing on|undressed|topless|shirtless)\b/i
 
 /**
- * Someone an aftermath moment has bare under the covers, short of explicit: their clothes are left
- * out of the picture and the sheet covers them, where their outfit would otherwise be drawn on.
+ * Someone as a scene photo dresses them. In a PE class a character's own clothes are their PE kit,
+ * which a set the picture names or the water still overrides. Someone an aftermath moment has bare
+ * under the covers, short of explicit, has their clothes left out and the sheet covers them.
  */
-export function aftermathDressed(person: Character, shot: ScenePhotoShot | undefined, tier: string): Character {
+export function sceneDressed(person: Character, shot: ScenePhotoShot | undefined, tier: string): Character {
+  if (shot?.classOutfit === 'pe' && person.peOutfit.length) return { ...person, outfit: person.peOutfit }
   if (!shot?.framing || tier === 'explicit') return person
   const said = `${shot.place ?? ''} ${shot.people.find(one => one.key === person.charId)?.description ?? ''}`
   if (!BED_COVERS.test(said) || !NOTHING_ON.test(said)) return person

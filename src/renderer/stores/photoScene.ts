@@ -110,6 +110,14 @@ export function requestScenePhoto({ before, ledger, closingCast }: SlotSettled):
     roster: sceneRoster(closingCast, game),
     cooldown: groupsOnCooldown(game, date)
   }
+  // A PE class has everyone in their PE kit, which the model is shown as their clothes.
+  if (before.sceneClass && before.classes[before.sceneClass]?.category === 'pe') {
+    call.classOutfit = 'pe'
+    call.roster = Object.fromEntries(Object.entries(call.roster).map(([id, entry]) => {
+      const kit = closingCast.find(person => person.charId === id)?.peOutfit
+      return [id, kit?.length ? { ...entry, clothes: kit } : entry]
+    }))
+  }
   const readerPosters = closingCast.filter(person => readerFriend(person, game)).map(person => person.charId)
   const comments = sceneComments(closingCast)
   if (comments) call.comments = comments
@@ -141,6 +149,7 @@ export function requestScenePhoto({ before, ledger, closingCast }: SlotSettled):
       limit: call.engine === 'sdxl' && currentPhotoPpmState() !== 'installed' ? 1 : call.limit
     })
     if (!picked) return
+    if (call.classOutfit) picked.shot.classOutfit = call.classOutfit
     if (reader && look && picked.shot.people.some(person => person.key === SCENE_READER_KEY)) {
       picked.shot.reader = scenePhotoReader(reader.name, reader.gender, look, engine, picked.readerClothes)
     }

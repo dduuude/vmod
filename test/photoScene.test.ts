@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkScenePhoto, scenePhotoReader, sceneReaderPerson, type ScenePhotoCall } from '../src/shared/photoScene'
+import { checkScenePhoto, sceneDressed, scenePhotoReader, sceneReaderPerson, type ScenePhotoCall } from '../src/shared/photoScene'
 import { duoOrder } from '../src/shared/photoPrompt'
 import { emptyPlayerLook, parsePlayerLook, rerollPlayerLook, SCENE_LOOK_FIELDS } from '../src/shared/photoPlayerLook'
 import { normalizePhoto } from '../src/shared/photoTypes'
@@ -57,6 +57,14 @@ describe('checking an after-scene photo', () => {
       ['in front', undefined, 'the viewer'], ['behind', 'a pool cue', 'the viewer'], ['behind', undefined, 'the viewer']
     ])
     expect(normalizePhoto({ tier: 'everyday', sceneShot: shot }, {})).toEqual({ tier: 'everyday', sceneShot: shot })
+
+    // A PE class's photo keeps it through a save and dresses its characters in their PE kit.
+    const pe = { ...shot!, classOutfit: 'pe' as const }
+    expect(normalizePhoto({ tier: 'everyday', sceneShot: pe }, {})?.sceneShot?.classOutfit).toBe('pe')
+    expect(normalizePhoto({ tier: 'everyday', sceneShot: { ...shot!, classOutfit: 'swim' } }, {})?.sceneShot).not.toHaveProperty('classOutfit')
+    const kit = { charId: 'a', outfit: ['blazer'], peOutfit: ['gym shorts'], swimOutfit: ['bikini'] } as unknown as Parameters<typeof sceneDressed>[0]
+    expect(sceneDressed(kit, pe, 'everyday').outfit).toEqual(['gym shorts'])
+    expect(sceneDressed(kit, shot, 'everyday').outfit).toEqual(['blazer'])
 
     const broken = { ...shot!, shot: 'portrait', frame: 'knees', poster: 7, people: shot!.people.map((one, index) => index ? one : { ...one, position: 'behind the bar' }) }
     const loaded = normalizePhoto({ tier: 'everyday', sceneShot: broken }, {})?.sceneShot

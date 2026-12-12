@@ -285,6 +285,7 @@ If a photo leaves out a pose or a gesture her sentence asked for, look in `data/
 - After a night together, she can text you a photo of it in your DMs, with you in it when your
   engine's scene-photo switch is on. On Anima, others who shared the night can be in it too.
 - Her texts are written from her own room after you part, and say when the photo is from.
+- A scene photo from a PE class draws everyone in their PE kit, or their swimsuit in the water.
 - An Anima photo of more than one person, up to four, keeps everyone's places when the model words
   one the way the prompt does.
 - Someone bare under the covers is drawn under a bedsheet, not wearing one.

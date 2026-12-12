@@ -1,4 +1,4 @@
-import { aftermathDressed, readScenePhoto, sceneFixedOutfit, scenePictured, type ScenePhotoShot } from '../../shared/photoScene'
+import { sceneDressed, readScenePhoto, sceneFixedOutfit, scenePictured, type ScenePhotoShot } from '../../shared/photoScene'
 import { randomBytes, randomUUID } from 'crypto'
 import { mkdir, readdir, readFile, rm, stat } from 'fs/promises'
 import { dirname, join } from 'path'
@@ -489,7 +489,7 @@ async function soloPhoto(
   const lora = overrides.noLora ? null : characterLoraOf(character)
   const prompts = overrides.prompts
     ? { positive: overrides.prompts.positive, negative: overrides.prompts.negative }
-    : withAftermathTags(buildPhotoPrompt(await withBodySetting(aftermathDressed(character, shot, tier)), tier, photoPrompt), shot, tier)
+    : withAftermathTags(buildPhotoPrompt(await withBodySetting(sceneDressed(character, shot, tier)), tier, photoPrompt), shot, tier)
   if (!overrides.prompts) {
     const unread = unreadPhotoParts(photoPrompt, tier)
     if (unread.length > 0) console.log(`[photo] no tags read for ${unread.join(' or ')}: "${photoPrompt}"`)
@@ -708,8 +708,8 @@ export async function generateGroupPhoto(
   const parts = sceneDuoParts(shot, left, right)
   const built = !supplied || !suppliedPpm
     ? withAftermathTags(buildDuoPhotoPrompt(
-        await withBodySetting(aftermathDressed(left, shot, tier)),
-        await withBodySetting(aftermathDressed(right, shot, tier)), tier, photoPrompt, 'ppm',
+        await withBodySetting(sceneDressed(left, shot, tier)),
+        await withBodySetting(sceneDressed(right, shot, tier)), tier, photoPrompt, 'ppm',
         parts?.individual ?? sceneDuoDescriptions(shot, left, right), sceneFixedOutfit(shot), shot?.framing === 'together',
         parts
       ), shot, tier)
@@ -764,8 +764,8 @@ async function generateAnimaPhoto(
 ): Promise<string> {
   const [character, ...companions] = people
   const group = companions.length > 0
-  const body = await photoPeopleWithBody(aftermathDressed(character, shot, tier),
-    companions.map(person => aftermathDressed(person, shot, tier)))
+  const body = await photoPeopleWithBody(sceneDressed(character, shot, tier),
+    companions.map(person => sceneDressed(person, shot, tier)))
   const prompts = overrides.engine === 'anima' && overrides.prompts
     ? { positive: overrides.prompts.positive, negative: overrides.prompts.negative }
     : withAftermathTags(buildAnimaPhotoPrompt(body, tier, scene, sceneFixedOutfit(shot), Boolean(shot && !shot.framing),
@@ -994,8 +994,8 @@ export async function photoInfo(
     const { lora, loraWeight } = config!.settings.anima
     return {
       recorded: false, engine: 'anima', seed, tier, orientation: shape,
-      ...withAftermathTags(buildAnimaPhotoPrompt(await photoPeopleWithBody(aftermathDressed(subject, shot, tier),
-        others.map(person => aftermathDressed(person, shot, tier))), tier, scene,
+      ...withAftermathTags(buildAnimaPhotoPrompt(await photoPeopleWithBody(sceneDressed(subject, shot, tier),
+        others.map(person => sceneDressed(person, shot, tier))), tier, scene,
         sceneFixedOutfit(shot), Boolean(shot && !shot.framing), sceneShotTags(shot, pictured.length)), shot, tier),
       ...(lora ? { lora: { name: lora, weight: loraWeight } } : {})
     }
@@ -1004,8 +1004,8 @@ export async function photoInfo(
     const [left, right] = duoOrder(shot, [subject, others[0]])
     const parts = sceneDuoParts(shot, left, right)
     const prompts = withAftermathTags(buildDuoPhotoPrompt(
-      await withBodySetting(aftermathDressed(left, shot, tier)),
-      await withBodySetting(aftermathDressed(right, shot, tier)),
+      await withBodySetting(sceneDressed(left, shot, tier)),
+      await withBodySetting(sceneDressed(right, shot, tier)),
       tier,
       scene,
       'ppm',
@@ -1031,7 +1031,7 @@ export async function photoInfo(
     seed,
     tier,
     orientation: shape,
-    ...withAftermathTags(buildPhotoPrompt(await withBodySetting(aftermathDressed(subject, shot, tier)), tier, scene), shot, tier),
+    ...withAftermathTags(buildPhotoPrompt(await withBodySetting(sceneDressed(subject, shot, tier)), tier, scene), shot, tier),
     ...(lora ? { lora } : {}),
     ...(friend ? { people: [subject.charId] } : {})
   }
