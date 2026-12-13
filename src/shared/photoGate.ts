@@ -250,7 +250,7 @@ export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'f
     )
     // The garment itself coming off: "shorts pulled down", not "shorts, shoes off".
     const bottomOff =
-      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: (?:pulled|pushed|tugged|slid|shoved|yanked|hanging|bunched|halfway|all the way))* (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
+      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: (?:are|is|was|were|have|has|had|been|being|got|gets|getting|now|already|still|pulled|pushed|tugged|slid|shoved|yanked|taken|kicked|hanging|bunched|halfway|all the way))* (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
     const onlyTop =
       /\b(?:wearing only|wearing nothing but|dressed in only|clad only in|in only his)\b/.test(
         text
