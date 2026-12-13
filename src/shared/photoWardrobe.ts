@@ -160,7 +160,8 @@ export function photoWardrobe(
     if (removed.length === 0 || saysAny(remaining, GARMENT_NOUNS)) return null
     return usual
   }
-  if (swimwearAllowed && saysAny(text, SWIM_PLACES)) return swimWardrobe(character)
+  // A PE class in the water is a swimming lesson, so it is in swimwear at any tier.
+  if ((swimwearAllowed || character.sceneOutfit) && saysAny(text, SWIM_PLACES)) return swimWardrobe(character)
   if (saysAny(text, PE_PLACES)) return outfitTagsFor(character, 'pe')
   return usual
 }

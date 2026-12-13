@@ -69,7 +69,7 @@ describe('checking an after-scene photo', () => {
     expect(photoWardrobe(inPe, 'laughing at a joke', false, false)).toEqual(['gym shorts'])
     // A set the picture names, or the water, still wins over the kit.
     expect(photoWardrobe(inPe, 'laughing in her everyday clothes', false, false)).toEqual(['blazer'])
-    expect(photoWardrobe(inPe, 'splashing in the pool', false, true)).toEqual(['bikini'])
+    expect(photoWardrobe(inPe, 'She swims a lap in the pool', false, false)).toEqual(['bikini'])
     expect(photoWardrobe(sceneDressed(kit, shot, 'everyday'), 'laughing at a joke', false, false)).toEqual(['blazer'])
 
     // Everyday clothes said of one person survive into their prompt, though the words are dropped.
