@@ -248,8 +248,9 @@ export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'f
     const explicit = EXPLICIT_WORDS.filter(
       (word) => !upperOnly.includes(word) && !onlyGarment.includes(word)
     )
+    // The garment itself coming off: "shorts pulled down", not "shorts, shoes off".
     const bottomOff =
-      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear).{0,30}(?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
+      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: (?:pulled|pushed|tugged|slid|shoved|yanked|hanging|bunched|halfway|all the way))* (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
     const onlyTop =
       /\b(?:wearing only|wearing nothing but|dressed in only|clad only in|in only his)\b/.test(
         text
@@ -330,6 +331,13 @@ const PARTNER_BODY_WORDS = ['penis', 'cock', 'dick']
 /** What a caption calls the toy she is using by herself: "a dildo shaped like a cock" is hers. */
 const TOY_WORDS = ['dildo', 'vibrator', 'toy', 'magic wand']
 
+/**
+ * "Kissing her" or "riding her" with a person on the other end: nothing after it, a word that
+ * carries on the act, or a part of her body. "Riding her bike" and "kissing her cat" are hers.
+ */
+const HER_AS_PARTNER =
+  /\b(?:kissing|riding) her(?=\s*(?:$|[,.;:!?)])|\s+(?:on|in|at|while|and|with|as|from|to|by|under|over|against|before|after|during|until|softly|gently|slowly|hard|again|back|deeply|passionately|neck|lips|cheeks?|forehead|face|body|breasts?|tits|thighs?|pussy|shoulders?|ears?|mouth|stomach|belly|nipples?)\b)/
+
 /** Whether a caption puts anybody but her in the picture. */
 export function describesSomebodyElse(
   photoPrompt: string,
@@ -337,12 +345,11 @@ export function describesSomebodyElse(
   duo = false
 ): boolean {
   const text = photoPrompt.toLowerCase()
+  if (HER_AS_PARTNER.test(text)) return true
   if (duo) {
     const acts = NOT_SOLO_WORDS.slice(NOT_SOLO_WORDS.indexOf('blowjob'))
     return saysAny(text, [
       ...acts,
-      'kissing her',
-      'riding her',
       'threesome',
       'three girls',
       'three boys',
@@ -362,9 +369,7 @@ export function describesSomebodyElse(
       'another boy',
       'other boy',
       'two boys',
-      'girlfriend',
-      'kissing her',
-      'riding her'
+      'girlfriend'
     ])
   )
     return true

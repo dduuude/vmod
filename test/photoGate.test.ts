@@ -282,6 +282,12 @@ describe('a picture of anybody but her', () => {
   it('leaves a picture of her alone that only mentions him', () => {
     expect(describesSomebodyElse('a mirror selfie in his hoodie, for him')).toBe(false)
     expect(describesSomebodyElse('she types up the documents at her desk')).toBe(false)
+    // Her own bike or cat is no partner; her on the other end of the act is.
+    expect(describesSomebodyElse('Riding her bike across the quad, selfie at a red light')).toBe(false)
+    expect(describesSomebodyElse('Kissing her cat on the head')).toBe(false)
+    expect(describesSomebodyElse('kissing her on the couch', 'male')).toBe(true)
+    expect(describesSomebodyElse('kissing her neck', 'male')).toBe(true)
+    expect(describesSomebodyElse('riding her', 'male')).toBe(true)
   })
 
   it('leaves a picture somebody else took of her alone', () => {

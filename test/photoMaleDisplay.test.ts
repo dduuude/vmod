@@ -69,7 +69,7 @@ describe('covers on male photos', () => {
   )
 })
 
-const { BODY_EDITOR_FIELD } = await import('../src/renderer/views/bodyFields')
+const { BODY_EDITOR_FIELD, writeBody } = await import('../src/renderer/views/bodyFields')
 const { useSetupStore } = await import('../src/renderer/stores/setupStore')
 const { feedCompanionsFor, withFeedPicturesRequest } = await import('../src/renderer/stores/photoGroup')
 const { postPhoto } = await import('../src/renderer/stores/photoRecords')
@@ -195,4 +195,10 @@ describe('male editor and feed integration', () => {
     expect(explicit).toBeNull()
     expect(reserveName).toHaveBeenCalledTimes(2)
   })
+})
+
+it('keeps a drafted guy\'s size when his body is written', () => {
+  // "toned" is in both pools, so nothing in the body itself says he is a guy.
+  const drafted = { build: 'toned', penis: 'large_penis' }
+  expect(JSON.stringify(writeBody(drafted, 'male').ex)).toContain('large_penis')
 })

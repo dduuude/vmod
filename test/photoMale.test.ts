@@ -242,13 +242,19 @@ describe('male coverage and gates', () => {
     expect(prompt.positive).not.toMatch(/\bnude\b|\bpenis\b|\bnipples\b/)
   })
 
+  it('reads a guy dressed in his shorts as everyday, whatever else comes off', () => {
+    expect(describedPhotoTier('In his gym shorts, winding down after practice', 'male')).toBe('everyday')
+    expect(describedPhotoTier('Shorts, shoes off, on the couch', 'male')).toBe('everyday')
+  })
+
   it.each([
     'naked in his room',
     'his penis in his hand',
     'bottomless wearing a shirt',
     'pulling down his boxers',
     'wearing only a shirt',
-    'nude below the waist'
+    'nude below the waist',
+    'his shorts pulled down'
   ])('keeps %s behind the explicit gate', (caption) => {
     expect(describedPhotoTier(caption, 'male')).toBe('explicit')
     expect(

@@ -51,6 +51,9 @@ export function photoRuleText(text: string): string {
     .replace(/\bhimself\b/g, 'herself')
     .replace(/\b(?:his|him)\b/g, 'her')
     .replace(/\bhe\b/g, 'she')
+    // "Her front porch" is a place and "a hand on her stomach" a touch: neither is her lying face down.
+    .replace(/\bon her front (porch|door|step|steps|stoop|yard|lawn|garden|gate|seat|row|desk)\b/g, 'on her $1')
+    .replace(/\b(hands?|palms?|fingers|arms?|head) on her (?:stomach|front)\b/g, '$1 on her belly')
 }
 
 export function photoSubject(character: Pick<Character, 'gender'>): string[] {

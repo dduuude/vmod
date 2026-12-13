@@ -50,11 +50,12 @@ export const PHOTO_BODY_FIELD = recordField<CharacterBody>(PHOTO_FEATURE_ID, {
 })
 
 /** A character write that keeps her body in Photo's slice and retires the old key. */
-export function writeBody(value: unknown) {
+export function writeBody(value: unknown, gender?: PhotoGender) {
   return {
     ex: PHOTO_BODY_FIELD.with(
       { ex: {} },
-      cleanBody(value, (value as BodyForm | undefined)?.gender) ?? {}
+      // A drafted body carries no gender of its own, so the caller's keeps a guy's size.
+      cleanBody(value, gender ?? (value as BodyForm | undefined)?.gender) ?? {}
     ).ex,
     body: undefined
   }

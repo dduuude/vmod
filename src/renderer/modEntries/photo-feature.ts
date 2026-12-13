@@ -129,15 +129,10 @@ registerHooks(PHOTO_FEATURE_ID, {
       (charId) => character(charId)?.firstName
     ),
 
-  characterFromDraft: (draft, { baseAppearance }) =>
-    writeBody(
-      bodyOfDraft(
-        draft.body as DraftBody | undefined,
-        baseAppearance,
-        undefined,
-        bodyDraftGender(draft, baseAppearance)
-      )
-    ),
+  characterFromDraft: (draft, { baseAppearance }) => {
+    const gender = bodyDraftGender(draft, baseAppearance)
+    return writeBody(bodyOfDraft(draft.body as DraftBody | undefined, baseAppearance, undefined, gender), gender)
+  },
 
   // Her streamed decision starts drawing; the completed reply claims that same render.
   dmReplyLead: ({ charId, character, lead, signal }) =>

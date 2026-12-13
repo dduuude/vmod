@@ -112,7 +112,7 @@ export function focusesOnBackside(text: string): boolean {
  */
 const TURNED_AWAY = /(?<![a-z0-9])turn(?:s|ed|ing)? away(?! from (?!the camera|the viewer|the lens))(?![a-z0-9])/
 const FROM_THE_BACK =
-  /(?<![a-z0-9])from the back(?! (?:of|row|rows|seat|seats|door|entrance|corner|table|booth|bench))(?![a-z0-9])/
+  /(?<![a-z0-9])from the back(?! (?:of|row|rows|seat|seats|door|entrance|corner|table|booth|bench|porch|yard|garden|steps|deck|patio|lawn|gate|stairs))(?![a-z0-9])/
 
 /** Caption text here is already normalised to the shared pronouns. */
 export function isBackShot(text: string): boolean {
