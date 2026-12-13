@@ -317,3 +317,8 @@ export function aftermathPeople(
   }
   return people
 }
+
+/** The slot an aftermath's texts belong to: the one right after the scene, a night's next morning. */
+export function aftermathDue(date: number, time: number): { date: number; time: number } {
+  return time === 1 ? { date: date + 1, time: 0 } : { date, time: 1 }
+}

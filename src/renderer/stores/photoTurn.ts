@@ -305,7 +305,7 @@ function messagePhotoOf(charId: string, messageId: string): ChatPhoto | null {
  * picture that lands after that still fills it in. The text itself is never touched: she sent
  * it, whatever ComfyUI did about it.
  */
-function drawMessagePhoto(
+export function drawMessagePhoto(
   charId: string,
   messageId: string,
   started?: Promise<Result<string>>

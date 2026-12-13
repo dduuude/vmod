@@ -3,7 +3,7 @@ import {
 } from '@vx/modkit/renderer'
 import { charKeyOf, readerGenderOf, type Character } from '@vx/modkit/shared'
 import {
-  aftermathCandidates, aftermathFramings, aftermathParting, checkAftermathPhoto, type AftermathPhotoCall,
+  aftermathCandidates, aftermathDue, aftermathFramings, aftermathParting, checkAftermathPhoto, type AftermathPhotoCall,
   type AftermathStay
 } from '../../shared/photoAftermath'
 import { genderOf } from '../../shared/photoGender'
@@ -20,7 +20,7 @@ import { loadPlayerLook } from './photoPortrait'
 import { currentPhotoPpmState } from './photoPpm'
 import { sceneRoster } from './photoScene'
 import { tellAboutDmPhotos } from './photoTipDelivery'
-import { renderPhoto } from './photoWebp'
+import { drawMessagePhoto } from './photoTurn'
 
 const requested = new WeakMap<object, Set<string>>()
 
@@ -42,8 +42,8 @@ function stayOf(ledger: SlotSettled['ledger'], cast: readonly Character[]): Afte
 
 /**
  * After a night or time together, she texts him a picture of it. Asked once per slot, beside the
- * after-scene photo and independent of it. The picture is drawn before anything is sent: her
- * texts go out only once it has landed, so a failed draw sends nothing.
+ * after-scene photo and independent of it. Her texts go out as soon as they are written, in the
+ * slot right after the scene only, and the picture loads in place under them.
  */
 export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettled): void {
   if (!closingCast.length || !before.playthroughId || !canSendPhotos()) return
@@ -72,6 +72,13 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
 
   const stay = stayOf(ledger, closingCast)
   const game = photoGame()
+  // Her texts belong to the slot right after the scene, however late the request itself starts.
+  const due = aftermathDue(date, time)
+  const onTime = (): boolean => {
+    const now = photoGame()
+    return now.date === due.date && now.time === due.time
+  }
+  if (!onTime()) return
   const live = currentPhotoConfiguration()
   const config = live?.settings
   // The engine that draws, which falls back to SDXL when an Anima model is missing.
@@ -97,8 +104,9 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
         stay, time === 1
       )]))
     }
+    if (!onTime()) return
     const answer = await photoInvoke('aftermathPhoto', [call])
-    if (!answer.ok || runStale(run) || !canSendPhotos()) return
+    if (!answer.ok || runStale(run) || !canSendPhotos() || !onTime()) return
     // What was allowed may have narrowed while the model answered.
     const picked = checkAftermathPhoto(answer.data, {
       ...call,
@@ -146,44 +154,32 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
       return
     }
     const file = named.data
-    let attached = false
-    try {
-      if (runStale(run) || !canSendPhotos()) return
-      const drawn = await renderPhoto(playthroughId, sender, picked.tier, picked.moment, file,
-        companions.filter(person => person !== undefined), undefined, shot)
-      if (!drawn.ok) {
-        console.warn(`[photo] an aftermath photo failed, so nothing is sent: ${drawn.error.code}`, drawn.error.message)
-        return
-      }
-      if (runStale(run) || !canSendPhotos()) return
-      // The texts belong to the slot that followed the night; a render that outlasts it is dropped.
-      const now = photoGame()
-      if (now.date !== game.date || now.time !== game.time) {
-        console.warn(`[photo] ${sender.firstName}'s aftermath photo finished after its slot, so it is dropped: ${file}`)
-        return
-      }
-      const last = sendLateText(sender.charId, picked.texts, { run }).at(-1)
-      if (!last) {
-        console.warn(`[photo] ${sender.firstName}'s aftermath photo could not be sent, so it is dropped: ${file}`)
-        return
-      }
-      const photo: ChatPhoto = {
-        tier: picked.tier,
-        scene: picked.moment,
-        file,
-        ...(others.length ? { companions: others } : {}),
-        sceneShot: shot
-      }
-      attached = setMessagePhoto(sender.charId, last, photo, { run }).ok
-      if (!attached) return
-      console.log(`[dm] ${sender.firstName} texted you a photo after ${time === 1 ? 'the night' : 'your time together'}: ${file}`)
-      tellAboutDmPhotos(sender.firstName, genderOf(sender))
-      savePhotoState()
-    } finally {
-      if (!attached) {
-        void photoInvoke('drop', [playthroughId, sender.charId, file])
-          .catch(error => console.warn('[photo] could not drop an unsent aftermath photo:', error))
-      }
+    if (runStale(run) || !canSendPhotos() || !onTime()) {
+      void photoInvoke('drop', [playthroughId, sender.charId, file])
+        .catch(error => console.warn('[photo] could not drop an unsent aftermath photo:', error))
+      return
     }
+    // Her texts go out now and the picture loads in place under them, as her other photos do.
+    const last = sendLateText(sender.charId, picked.texts, { run }).at(-1)
+    if (!last) {
+      console.warn(`[photo] ${sender.firstName}'s aftermath texts could not be sent, so the photo is dropped: ${file}`)
+      void photoInvoke('drop', [playthroughId, sender.charId, file])
+        .catch(error => console.warn('[photo] could not drop an unsent aftermath photo:', error))
+      return
+    }
+    const photo: ChatPhoto = {
+      tier: picked.tier,
+      scene: picked.moment,
+      file,
+      pending: true,
+      ...(others.length ? { companions: others } : {}),
+      sceneShot: shot
+    }
+    if (!setMessagePhoto(sender.charId, last, photo, { run }).ok) return
+    console.log(`[dm] ${sender.firstName} texted you a photo after ${time === 1 ? 'the night' : 'your time together'}: ${file}`)
+    tellAboutDmPhotos(sender.firstName, genderOf(sender))
+    // The waiting bubble is saved with its name, so a picture that lands after a reload still finds it.
+    savePhotoState()
+    drawMessagePhoto(sender.charId, last)
   })().catch(error => console.warn('[photo] the aftermath photo failed:', error))
 }
