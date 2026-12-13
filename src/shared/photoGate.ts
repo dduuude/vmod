@@ -285,7 +285,12 @@ export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'f
     )
       return 'explicit'
   } else if (saysAny(text, EXPLICIT_WORDS)) return 'explicit'
-  if (saysAny(text, SUGGESTIVE_WORDS)) return 'suggestive'
+  // A teasing smile or look is an expression, not intent.
+  const intent = text.replace(
+    /\bteas(?:e|ing)(?: little)? (?:smirk|smile|grin|look|glance|wink|laugh|expression|pout|tone)s?\b/g,
+    ''
+  )
+  if (saysAny(intent, SUGGESTIVE_WORDS)) return 'suggestive'
   return 'everyday'
 }
 

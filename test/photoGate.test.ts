@@ -365,4 +365,16 @@ describe('describedPhotoTier, reading words rather than letters', () => {
     expect(describedPhotoTier('in matching bras and panties')).toBe('suggestive')
     expect(describedPhotoTier('masturbating on her bed')).toBe('explicit')
   })
+
+  it('reads a teasing smile as an expression and teasing alone as intent', () => {
+    expect(
+      describedPhotoTier(
+        'In a supermarket aisle, the girl with blonde hair flashes a peace sign with a bright, teasing smirk.',
+        'female'
+      )
+    ).toBe('everyday')
+    expect(describedPhotoTier('A teasing little grin over her coffee', 'female')).toBe('everyday')
+    expect(describedPhotoTier('Teasing the viewer as she tugs her collar', 'female')).toBe('suggestive')
+    expect(describedPhotoTier('A teasing smirk, her bra strap showing', 'female')).toBe('suggestive')
+  })
 })
