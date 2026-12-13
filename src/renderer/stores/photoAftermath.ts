@@ -1,5 +1,5 @@
 import {
-  characterInfo, currentRun, isFeedContact, runStale, sendLateText, type SlotSettled
+  characterInfo, conversation, currentRun, isFeedContact, runStale, sendLateText, type SlotSettled
 } from '@vx/modkit/renderer'
 import { charKeyOf, readerGenderOf, type Character } from '@vx/modkit/shared'
 import {
@@ -110,6 +110,8 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
     const live = photoGame()
     const sender = live.characters[picked.sender]
     if (!sender || !isFeedContact(live.charInfo[picked.sender])) return
+    // Her invitation still standing holds her texts back, so the picture they carry is not drawn.
+    if (conversation(picked.sender)?.pendingHangout) return
     const together = picked.framing === 'together'
     const reader = together && look && gender
       ? scenePhotoReader(game.readerName, gender, look, engine, picked.readerClothes, picked.tier === 'explicit')
