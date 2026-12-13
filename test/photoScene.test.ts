@@ -192,3 +192,25 @@ describe('the words of a scene photo', () => {
     expect(scenePhotoText(shotOf({ looking_at: 'nothing' }), [may])).toContain('Eyes closed')
   })
 })
+
+describe('bare under the covers in an aftermath photo', () => {
+  const her = character({ charId: 'a', outfit: ['blazer'] })
+  const him = character({ charId: 'b', outfit: ['hoodie'] })
+  const moment = 'She lies bare under the sheets while he sits on the edge of the bed in his hoodie and boxers'
+  const shot = (a: string, b: string) => ({
+    engine: 'anima', framing: 'together', place: moment, poster: 'a',
+    people: [{ key: 'a', description: a }, { key: 'b', description: b }]
+  }) as unknown as Parameters<typeof sceneDressed>[1]
+
+  it('undresses only the person whose own words have them bare under the covers', () => {
+    const picture = shot('She lies bare under the sheets', 'He sits on the edge of the bed in his hoodie')
+    expect(sceneDressed(her, picture, 'suggestive').outfit).toEqual(['naked_sheet'])
+    expect(sceneDressed(him, picture, 'suggestive').outfit).toEqual(['hoodie'])
+  })
+
+  it('reads bare feet and rain on the window as dressed', () => {
+    const picture = shot('Rain covers the window; she pads around in bare feet', 'He reads under the blanket')
+    expect(sceneDressed(her, picture, 'suggestive').outfit).toEqual(['blazer'])
+    expect(sceneDressed(him, picture, 'suggestive').outfit).toEqual(['hoodie'])
+  })
+})

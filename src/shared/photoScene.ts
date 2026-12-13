@@ -439,8 +439,8 @@ export function sceneReaderPerson(reader: ScenePhotoReader): Character {
   return { ...person, ...bare, charId: SCENE_READER_KEY, peOutfit: person.outfit, swimOutfit: person.outfit }
 }
 
-const BED_COVERS = /\b(?:(?:bed)?sheets?|duvet|blankets?|covers|comforter|quilt)\b/i
-const NOTHING_ON = /\b(?:bare|naked|nude|nothing on|undressed|topless|shirtless)\b/i
+const BED_COVERS = /\b(?:under|beneath|between|in|wrapped in|tangled in)\s+(?:the |a |her |his |their )?(?:bed ?)?(?:sheets?|duvet|blankets?|covers|comforter|quilt)\b/i
+const NOTHING_ON = /\b(?:bare(?![- ](?:feet|foot|footed|arms?|legs?|shoulders?|hands?|back|skin))|naked|nude|nothing on|undressed|topless|shirtless)\b/i
 
 /**
  * Someone as a scene photo dresses them. A set their own words name is theirs. In a PE class a character is in their PE kit unless the
@@ -452,7 +452,8 @@ export function sceneDressed(person: Character, shot: ScenePhotoShot | undefined
   if (named) return { ...person, sceneSet: named }
   if (shot?.classOutfit === 'pe' && person.peOutfit.length) return { ...person, sceneOutfit: person.peOutfit }
   if (!shot?.framing || tier === 'explicit') return person
-  const said = `${shot.place ?? ''} ${shot.people.find(one => one.key === person.charId)?.description ?? ''}`
+  // Their own words where the answer gave each person some; the shared moment only where it did not.
+  const said = shot.people.find(one => one.key === person.charId)?.description || shot.place || ''
   if (!BED_COVERS.test(said) || !NOTHING_ON.test(said)) return person
   const { customOutfits: _custom, ...rest } = person
   return { ...rest, outfit: ['naked_sheet'], peOutfit: ['naked_sheet'], swimOutfit: ['naked_sheet'] }
