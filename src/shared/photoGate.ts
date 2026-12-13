@@ -1,5 +1,5 @@
 import { type PhotoGender } from './photoGender'
-import { saysAny } from './photoWords'
+import { saysAny, withoutHarmlessPhrases } from './photoWords'
 import { dispositionOf, hasTrait, type Character, type CharFlags } from '@vx/modkit/shared'
 
 /**
@@ -220,8 +220,8 @@ export function maleTopBare(caption: string): boolean {
  * set beside them: the flag is what she says, this is what she wrote.
  */
 export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'female'): PhotoTier {
-  const text = photoPrompt.toLowerCase()
-  if (!text.trim()) return 'none'
+  if (!photoPrompt.trim()) return 'none'
+  const text = withoutHarmlessPhrases(photoPrompt.toLowerCase())
   if (gender === 'male') {
     // An uncovered upper body is ordinary; removing a lower garment still is not.
     const upperOnly = [
@@ -285,12 +285,7 @@ export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'f
     )
       return 'explicit'
   } else if (saysAny(text, EXPLICIT_WORDS)) return 'explicit'
-  // A teasing smile or look is an expression, not intent.
-  const intent = text.replace(
-    /\bteas(?:e|ing)(?: little)? (?:smirk|smile|grin|look|glance|wink|laugh|expression|pout|tone)s?\b/g,
-    ''
-  )
-  if (saysAny(intent, SUGGESTIVE_WORDS)) return 'suggestive'
+  if (saysAny(text, SUGGESTIVE_WORDS)) return 'suggestive'
   return 'everyday'
 }
 

@@ -124,3 +124,29 @@ export function isBackShot(text: string): boolean {
 export function isRearView(text: string): boolean {
   return isBackShot(text) || saysAny(text, FACE_DOWN_CUES)
 }
+
+/**
+ * Everyday phrases that carry a word the gate and the body read as skin or intent: a teasing
+ * smile, nude lipstick, a sports bra, shoe laces, summa cum laude. They are taken out of a
+ * lowercased caption before anything decides how much of her is bare.
+ */
+const HARMLESS_PHRASES = [
+  /\bteas(?:e|ing)(?: little)? (?:smirk|smile|grin|look|glance|wink|laugh|expression|pout|tone)s?\b/g,
+  /\bteas(?:e|es|ed|ing) (?:each other|one another|(?:her|his|their) (?:friends?|roommates?|teammates?|sister|brother))\b/g,
+  /\bnude (?:lipstick|lip gloss|gloss|lips?|heels|pumps|flats|sandals|tones?|eyeshadow|makeup|polish|nails|manicure|palette|shades?|colou?rs?|beige|tights)\b/g,
+  /\bnaked (?:eye|cake)\b/g,
+  /\bnothing on (?:tv|the (?:tv|agenda|calendar|schedule|menu|board)|(?:her|his|my|their) (?:mind|plate|schedule|calendar|agenda))\b/g,
+  /\b(?:summa |magna )?cum laude\b/g,
+  /\b(?:sex ed|sex education|the opposite sex)\b/g,
+  /\bsports? bras?\b/g,
+  /\b(?:shoe ?)?laces\b|\blac(?:e|es|ed|ing) up\b/g,
+  /\b(?:baby|bridal|meteor|rain|light|april) showers?\b/g,
+  /\b(?:beach|gym|hand|kitchen|paper|tea|dish) towels?\b/g,
+  /\btowel (?:around|over|draped over|slung over|on) (?:her|his|their) (?:neck|shoulders?)\b/g,
+  /\b(?:mid-thigh|thigh-length)\b/g
+]
+
+/** A lowercased caption with its everyday phrases taken out, for reading what is bare. */
+export function withoutHarmlessPhrases(text: string): string {
+  return HARMLESS_PHRASES.reduce((rest, phrase) => rest.replace(phrase, ' '), text)
+}
