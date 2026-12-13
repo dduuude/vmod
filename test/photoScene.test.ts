@@ -131,6 +131,21 @@ describe('checking an after-scene photo', () => {
   })
 })
 
+describe('a scene photo answered by feed handle', () => {
+  it('reads the poster as their roster key', () => {
+    const roster = {
+      ...anima.roster,
+      b: { ...person, handle: '@makima_shol' },
+      c: { ...person, handle: 'twin' },
+      d: { ...person, handle: 'twin' }
+    }
+    const call = { ...anima, roster }
+    expect(checkScenePhoto({ ...candidate('a', 'b'), poster: 'makima_shol' }, call)?.poster).toBe('b')
+    expect(checkScenePhoto({ ...candidate('a', 'b'), poster: '@Makima_Shol' }, call)?.poster).toBe('b')
+    expect(checkScenePhoto({ ...candidate('a', 'b'), poster: 'twin' }, call)).toBeNull()
+  })
+})
+
 describe('the reader in an after-scene photo', () => {
   const roster = { ...anima.roster, reader: { ...person, names: ['the reader', 'Alex'], reader: true as const } }
   const withReader = { ...anima, roster, readerPosters: ['a', 'b'] }

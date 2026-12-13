@@ -272,6 +272,20 @@ function keptPlaces(engine: PhotoEngine, people: ScenePhotoMoment[], said: reado
   })
 }
 
+/**
+ * The roster key a poster answer names. A reply thread names people by their feed handle, so the
+ * model sometimes answers the poster's handle instead of their key; that resolves to the key too.
+ */
+function posterKey(value: unknown, call: ScenePhotoCall): string | null {
+  if (typeof value !== 'string' || value === SCENE_READER_KEY) return null
+  if (Object.hasOwn(call.roster, value)) return value
+  const handle = value.trim().replace(/^@/, '').toLowerCase()
+  if (!handle) return null
+  const found = Object.entries(call.roster).filter(([key, person]) =>
+    key !== SCENE_READER_KEY && person.handle?.replace(/^@/, '').toLowerCase() === handle)
+  return found.length === 1 ? found[0][0] : null
+}
+
 export function checkScenePhoto(
   raw: unknown, call: ScenePhotoCall
 ): { shot: ScenePhotoShot; poster: string; caption: string; readerClothes?: string; comments?: unknown[] } | null {
@@ -280,8 +294,8 @@ export function checkScenePhoto(
   const anima = call.engine === 'anima'
   const shot = SCENE_SHOTS.find(one => one === answer.shot)
   const byPoster = shot === 'by_poster'
-  const poster = answer.poster
-  if (typeof poster !== 'string' || poster === SCENE_READER_KEY || !Object.hasOwn(call.roster, poster)) return null
+  const poster = posterKey(answer.poster, call)
+  if (!poster) return null
   const caption = text(answer.caption, 500)
   const place = text(answer.place, 500)
   if (!caption || (anima && !place)) return null
