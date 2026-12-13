@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  aftermathCandidates, aftermathDue, aftermathFramings, checkAftermathPhoto, type AftermathPhotoCall
+  aftermathCandidates, aftermathDue, aftermathFramings, aftermathTiming, checkAftermathPhoto, type AftermathPhotoCall
 } from '../src/shared/photoAftermath'
 import { emptyPlayerLook } from '../src/shared/photoPlayerLook'
 import { scenePhotoReader, type ScenePhotoShot } from '../src/shared/photoScene'
@@ -108,4 +108,8 @@ describe('when an aftermath photo is asked for', () => {
 it('sends an aftermath only in the slot right after its scene', () => {
   expect(aftermathDue(3, 1)).toEqual({ date: 4, time: 0 })
   expect(aftermathDue(4, 0)).toEqual({ date: 4, time: 1 })
+  // A held late night leaves the clock on the scene's own slot: the aftermath waits for its morning.
+  expect(aftermathTiming({ date: 3, time: 1 }, { date: 3, time: 1 })).toBe('early')
+  expect(aftermathTiming({ date: 3, time: 1 }, { date: 4, time: 0 })).toBe('due')
+  expect(aftermathTiming({ date: 3, time: 1 }, { date: 4, time: 1 })).toBe('late')
 })

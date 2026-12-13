@@ -322,3 +322,17 @@ export function aftermathPeople(
 export function aftermathDue(date: number, time: number): { date: number; time: number } {
   return time === 1 ? { date: date + 1, time: 0 } : { date, time: 1 }
 }
+
+/**
+ * Where the clock stands against an aftermath's slot: still on its scene's own slot or earlier, as
+ * a held late night leaves it; in the slot it is due; or past it.
+ */
+export function aftermathTiming(
+  scene: { date: number; time: number },
+  now: { date: number; time: number }
+): 'early' | 'due' | 'late' {
+  const due = aftermathDue(scene.date, scene.time)
+  const at = now.date * 2 + now.time
+  const dueAt = due.date * 2 + due.time
+  return at < dueAt ? 'early' : at === dueAt ? 'due' : 'late'
+}

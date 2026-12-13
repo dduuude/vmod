@@ -32,7 +32,7 @@ import { settlePendingPhotos } from '../stores/photoRecovery'
 import { clearEarlyPhotos, sendPhoto, startDmPhoto } from '../stores/photoTurn'
 import { feedCompanionsFor, withFeedPicturesRequest } from '../stores/photoGroup'
 import { requestScenePhoto, sceneFilings } from '../stores/photoScene'
-import { requestAftermathPhoto } from '../stores/photoAftermath'
+import { requestAftermathPhoto, resumeAftermathPhotos } from '../stores/photoAftermath'
 import { character, currentRun, gameFacts, modOptionOn, runStale } from '@vx/modkit/renderer'
 import { postPhoto } from '../stores/photoRecords'
 import { registerTermFiles } from '@vx/modkit/shared'
@@ -160,8 +160,12 @@ registerHooks(PHOTO_FEATURE_ID, {
     ),
 
   // The slot's held feed pictures, now that he is busy with something: they draw under the scene
-  // and the posts are waiting on the feed when he is free again.
-  playerActs: () => startHeldPostPhoto(),
+  // and the posts are waiting on the feed when he is free again. An aftermath held back by a late
+  // night is asked for once its slot has come.
+  playerActs: () => {
+    startHeldPostPhoto()
+    resumeAftermathPhotos()
+  },
 
   // Each slot asks again whether ComfyUI-ppm is there, so a ComfyUI started or given ppm mid-game
   // is noticed by the next slot's pictures. Main keeps the answer for a minute, so this is cheap.
@@ -172,6 +176,7 @@ registerHooks(PHOTO_FEATURE_ID, {
       if (runStale(run)) return
       requestScenePhoto(ctx)
       requestAftermathPhoto(ctx)
+      resumeAftermathPhotos()
     })
   },
 

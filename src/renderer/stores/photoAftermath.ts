@@ -3,7 +3,7 @@ import {
 } from '@vx/modkit/renderer'
 import { charKeyOf, readerGenderOf, type Character } from '@vx/modkit/shared'
 import {
-  aftermathCandidates, aftermathDue, aftermathFramings, aftermathParting, checkAftermathPhoto, type AftermathPhotoCall,
+  aftermathCandidates, aftermathFramings, aftermathTiming, aftermathParting, checkAftermathPhoto, type AftermathPhotoCall,
   type AftermathStay
 } from '../../shared/photoAftermath'
 import { genderOf } from '../../shared/photoGender'
@@ -23,6 +23,14 @@ import { tellAboutDmPhotos } from './photoTipDelivery'
 import { drawMessagePhoto } from './photoTurn'
 
 const requested = new WeakMap<object, Set<string>>()
+/** Scenes settled while the clock had not yet reached their aftermath's slot, by run. */
+const waiting = new WeakMap<object, Map<string, SlotSettled>>()
+
+/** Asks again for every scene still waiting on its aftermath's slot; one past it is let go. */
+export function resumeAftermathPhotos(): void {
+  const held = waiting.get(currentRun())
+  if (held) for (const settled of [...held.values()]) requestAftermathPhoto(settled)
+}
 
 /**
  * Who stayed the night and where, as a mod that keeps stay-overs writes it on the ledger: the
@@ -67,18 +75,23 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
   const slot = `${date}:${time}`
   const slots = requested.get(run) ?? new Set<string>()
   if (slots.has(slot)) return
+  // Her texts belong to the slot right after the scene, however late the request itself starts.
+  // A clock still short of it, as a held late night leaves it, keeps the scene waiting for that slot.
+  const onTime = (): boolean => aftermathTiming(before, photoGame()) === 'due'
+  const held = waiting.get(run) ?? new Map<string, SlotSettled>()
+  waiting.set(run, held)
+  const timing = aftermathTiming(before, photoGame())
+  if (timing === 'early') {
+    held.set(slot, { before, ledger, closingCast } as SlotSettled)
+    return
+  }
+  held.delete(slot)
+  if (timing === 'late') return
   slots.add(slot)
   requested.set(run, slots)
 
   const stay = stayOf(ledger, closingCast)
   const game = photoGame()
-  // Her texts belong to the slot right after the scene, however late the request itself starts.
-  const due = aftermathDue(date, time)
-  const onTime = (): boolean => {
-    const now = photoGame()
-    return now.date === due.date && now.time === due.time
-  }
-  if (!onTime()) return
   const live = currentPhotoConfiguration()
   const config = live?.settings
   // The engine that draws, which falls back to SDXL when an Anima model is missing.
