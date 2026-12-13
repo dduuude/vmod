@@ -168,3 +168,27 @@ it('names the photo that stops a backup', async () => {
   await expect(part.export({ scratch: join(root, 'share'), playthroughIds: ['100'] })).rejects
     .toMatchObject({ code: 'PHOTO_FILE_INVALID', detail: image })
 })
+
+it('backs up Your look through a link above the data folder, and still refuses one below it', async () => {
+  const { symlink } = await import('fs/promises')
+  const { savePlayerLook } = await import('../src/main/photoPlayerPortrait')
+  const { emptyPlayerLook } = await import('../src/shared/photoPlayerLook')
+  const real = root
+  root = join(await mkdtemp(join(tmpdir(), 'photo-link-')), 'linked')
+  await symlink(real, root, 'junction')
+  try {
+    await savePlayerLook('100', { ...emptyPlayerLook(), head: 'short hair' })
+    const output = await part.export({ scratch: join(real, 'share'), playthroughIds: ['100'] })
+    expect(output.files).toContain('100/_player/look.json')
+
+    const player = files.playerFolder('100')
+    await rm(player, { recursive: true })
+    await mkdir(join(real, 'elsewhere'))
+    await symlink(join(real, 'elsewhere'), player, 'junction')
+    await expect(part.export({ scratch: join(real, 'share2'), playthroughIds: ['100'] }))
+      .rejects.toMatchObject({ code: 'PHOTO_FILE_INVALID' })
+  } finally {
+    await rm(dirname(root), { recursive: true, force: true })
+    root = real
+  }
+})

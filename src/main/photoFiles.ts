@@ -1,6 +1,6 @@
 import { recoverPhotoSwap } from './photoSwap'
 import { constants } from 'fs'
-import { copyFile, lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from 'fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, rm, rmdir } from 'fs/promises'
 import { basename, dirname, join, resolve } from 'path'
 import { modDataPath, sniffImageFile, writeAtomicBytes } from '@vx/modkit/main'
 import { SAFE_CHAR_ID, assertSafeCharId, assertSafePlaythroughId, appError } from '@vx/modkit/shared'
@@ -89,11 +89,13 @@ async function regularFile(path: string): Promise<boolean> {
 
 /** Refuses folders reached through a link, while Windows paths remain case-insensitive. */
 async function unlinkedFolder(folder: string): Promise<boolean> {
-  const actual = await realpath(folder)
-  const requested = resolve(folder)
-  return process.platform === 'win32'
-    ? actual.toLowerCase() === requested.toLowerCase()
-    : actual === requested
+  // Every playthrough's files live under the data folder's saves. Links above the data folder are
+  // the player's own setup and are followed; any link from saves down to the folder is refused.
+  for (let path = resolve(folder); ; path = dirname(path)) {
+    if ((await lstat(path)).isSymbolicLink()) return false
+    if (basename(path) === 'saves') return true
+    if (dirname(path) === path) return false
+  }
 }
 
 /** The real character folders under a root, excluding the native camera roll's files. */
