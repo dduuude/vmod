@@ -1874,6 +1874,32 @@ export function photoPersonLabels(people: readonly Character[]): string[] {
   })
 }
 
+/**
+ * A group photo's words with one person's own parts taken out: from each mention of their label
+ * to the next person's label or the end of the sentence. What is left is the shared setting and
+ * everyone else, for judging what the others are shown in.
+ */
+export function withoutPersonParts(text: string, label: string, otherLabels: readonly string[]): string {
+  const lower = text.toLowerCase()
+  const escape = (value: string) => value.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const own = new RegExp(`\\b${escape(label)}\\b`, 'g')
+  const others = otherLabels.map(other => new RegExp(`\\b${escape(other)}\\b`, 'g'))
+  let rest = ''
+  let from = 0
+  for (const found of lower.matchAll(own)) {
+    const start = found.index ?? 0
+    if (start < from) continue
+    const after = start + found[0].length
+    const ends = [/[.!?](?:\s|$)/g, ...others].map(pattern => {
+      pattern.lastIndex = after
+      return pattern.exec(lower)?.index ?? lower.length
+    })
+    rest += lower.slice(from, start)
+    from = Math.min(...ends)
+  }
+  return rest + lower.slice(from)
+}
+
 /** What a picture's undressing says of a person rather than of something they wear. */
 const ANIMA_STATE_TAG =
   /nude|undress|^bare |barefoot|breasts out|bottomless|topless|uncensored|pull|aside|lift|cleavage|navel|thighs|midriff|no panties|exposed/

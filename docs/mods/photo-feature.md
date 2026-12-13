@@ -116,8 +116,9 @@ portrait.
 With the engine's group switch off, the slot's own feed pictures show one person alone. Any pairing
 works: two girls, two guys or one of each. A breakup ends partner eligibility; someone who is
 still a friend remains eligible as a friend.
-Only everyday clothes or swimwear are used for these photos. A feed photo never goes past
-suggestive, and a mixed pair follows the same coverage rules for both people.
+The poster can be suggestive in these photos, but the others are shown only in everyday clothes
+or swimwear: a picture whose words show someone else past that goes up as words alone. A feed
+photo never goes past suggestive, and a mixed pair follows the same coverage rules for both people.
 
 On SDXL, the two are drawn side by side. They can hug or reach across, but a
 kiss or cheek to cheek is left out, since it drew one's lips onto the other. Each keeps their

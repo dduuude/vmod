@@ -1,3 +1,4 @@
+import { withoutPersonParts } from '../src/shared/photoPrompt'
 import { describesNothingOn } from '../src/shared/photoBody'
 import { describe, expect, it } from 'vitest'
 import {
@@ -399,5 +400,19 @@ describe('describedPhotoTier, reading words rather than letters', () => {
     expect(describedPhotoTier('Nothing on but a smile', 'female')).toBe('explicit')
     expect(describedPhotoTier('A towel wrapped around her after a shower', 'female')).toBe('suggestive')
     expect(describedPhotoTier('Taking off her sports bra, topless', 'female')).toBe('explicit')
+  })
+
+  it('judges a friend in a group photo by everything but the poster\'s own words', () => {
+    const friendTier = (caption: string) =>
+      describedPhotoTier(withoutPersonParts(caption, 'girl with black hair', ['girl with blonde hair']), 'female')
+    expect(friendTier(
+      'A snack aisle, from the waist up: the girl with black hair leans in, cleavage showing in her cropped top, while the girl with blonde hair beside her flashes a peace sign.'
+    )).toBe('everyday')
+    expect(friendTier(
+      'The girl with black hair smiles in her cardigan. The girl with blonde hair sits beside her in only her underwear.'
+    )).not.toBe('everyday')
+    expect(friendTier(
+      'Both in their bras, the girl with black hair and the girl with blonde hair pose on the bed.'
+    )).not.toBe('everyday')
   })
 })

@@ -4,7 +4,7 @@ import { photoInvoke } from './photoInvoke'
 import { redrawPhoto, RENDER_PATIENCE_MS } from './photoRedraw'
 import { allowedPostTier, settlePhoto, type PhotoTier } from '../../shared/photoGate'
 import { photoCompanionIds, type ChatPhoto, type PhotoRenderOptions } from '../../shared/photoTypes'
-import { scenePhotoText } from '../../shared/photoPrompt'
+import { photoPersonLabels, scenePhotoText, withoutPersonParts } from '../../shared/photoPrompt'
 import { SCENE_READER_KEY, sceneReaderPerson, type ScenePhotoShot } from '../../shared/photoScene'
 import { describedPhotoTier } from '../../shared/photoGate'
 import { photoPeople } from '../../shared/photoDuo'
@@ -114,14 +114,25 @@ export async function preparePostPhoto(
 ): Promise<PreparedPostPhoto | null> {
   const shot = settlePostPhoto(image, charId, companionIds)
   if (!shot) return null
+  const game = photoGame()
+  const poster = game.characters[charId]
+  const companions = companionIds.filter(id => game.characters[id])
+  if (poster && companions.length) {
+    // The poster may be suggestive; a friend is shown only in everyday clothes or swimwear. Her
+    // part of the words is everything but the poster's own, and words that show her past that
+    // go up without a picture rather than drawn without her against their own description.
+    const people = [poster, ...companions.map(id => game.characters[id])]
+    const [own, ...others] = photoPersonLabels(people)
+    const rest = withoutPersonParts(shot.scene, own, others)
+    const friends = people.slice(1).map(genderOf)
+    const theirs = friends.map(gender => describedPhotoTier(rest, gender))
+    if (theirs.some(tier => tier === 'explicit' || (tier === 'suggestive' && !SWIMWEAR.test(rest)))) {
+      console.log('[photo] a picture showing a friend past everyday clothes goes up as words')
+      return null
+    }
+  }
   const file = await reservePostPhotoName(charId)
   if (!file) return null
-  // A friend is in it only in everyday clothes or swimwear: past that is hers alone to post.
-  const dressed =
-    shot.tier === 'everyday' || (shot.tier === 'suggestive' && SWIMWEAR.test(shot.scene))
-  const companions = dressed ? companionIds.filter(id => photoGame().characters[id]) : []
-  if (companionIds.length && !companions.length)
-    console.log('[photo] companions are left out of a picture past everyday clothes')
   return { shot, file, ...(companions.length ? { companions } : {}) }
 }
 
