@@ -290,6 +290,8 @@ describe('male coverage and gates', () => {
     'His shorts and socks off, sitting on the couch',
     'His shorts and running shoes are off',
     'His shorts and his canvas shoes are off',
+    'A mirror selfie, his shorts and damp socks off.',
+    'A mirror selfie, his shorts and white socks completely off.',
     'his shorts have been taken all the way off'
   ])('keeps %s behind the explicit gate', (caption) => {
     expect(describedPhotoTier(caption, 'male')).toBe('explicit')
