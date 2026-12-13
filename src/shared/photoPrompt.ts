@@ -1340,9 +1340,12 @@ function stripSceneNames(value: string, people: readonly Character[]): string {
   const byName = new Map(named.map(one => [one.name.toLowerCase(), one.male]))
   // A name is matched as written, capital and all, so "a rose" or "may" stays a word; "the reader" in any case.
   const match = named.map(one => one.name === 'the reader' ? '[Tt]he [Rr]eader' : escaped(one.name)).join('|')
-  return value.replace(new RegExp(`\\b(${match})(['’]s)?\\b`, 'g'), (_, name: string, possessive: string | undefined, at: number) => {
+  return value.replace(new RegExp(`\\b(${match})(['’]s)?\\b`, 'g'), (_: string, name: string, possessive: string | undefined, at: number) => {
     const male = byName.get(name.toLowerCase())
-    if (male == null || value.slice(0, at).trim() === '') return ''
+    const before = value.slice(0, at), after = value.slice(at + name.length + (possessive?.length ?? 0))
+    // After an article, or before another capitalised word, it is a place's name: "the Rose Garden".
+    if (male !== null && (/\b(?:the|a|an)\s+$/i.test(before) || /^\s+[A-Z]/.test(after)) && !possessive) return name
+    if (male == null || before.trim() === '') return ''
     return possessive ? (male ? 'his' : 'her') : (male ? 'him' : 'her')
   })
     .replace(/\s{2,}/g, ' ').replace(/\s+([,.;])/g, '$1').replace(/^\s*[,;]\s*/, '').trim().replace(/[.!?]+$/, '')
@@ -1983,15 +1986,16 @@ export function buildAnimaPhotoPrompt(
     let text = described
     const unsaid: string[] = []
     people.forEach((person, index) => {
-      const label = escaped(labels[index])
+      // A bare "girl" never takes the start of another's "girl with black hair".
+      const label = `${escaped(labels[index])}\\b${labels[index].includes(' with ') ? '' : '(?!\\s+with\\s+[\\w\\s-]*?\\bhair\\b)'}`
       // A placed person is whole where their place opens them, past any earlier mention.
-      const placed = new RegExp(`${POSITIONED.source}the ${label}\\b`).exec(text)
+      const placed = new RegExp(`${POSITIONED.source}the ${label}`).exec(text)
       if (placed) {
         const at = placed.index + placed[0].length - `the ${labels[index]}`.length
         text = `${text.slice(0, at)}${animaPerson(person, worn[index], 'a')}${text.slice(at + `the ${labels[index]}`.length)}`
         return
       }
-      const said = new RegExp(`(^|[.!?]\\s+)?\\bthe ${label}\\b`, 'i')
+      const said = new RegExp(`(^|[.!?]\\s+)?\\bthe ${label}`, 'i')
       const match = said.exec(text)
       if (!match) {
         unsaid.push(raised(animaPerson(person, worn[index], 'A')))

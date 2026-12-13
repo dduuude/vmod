@@ -452,8 +452,10 @@ export function sceneDressed(person: Character, shot: ScenePhotoShot | undefined
   if (named) return { ...person, sceneSet: named }
   if (shot?.classOutfit === 'pe' && person.peOutfit.length) return { ...person, sceneOutfit: person.peOutfit }
   if (!shot?.framing || tier === 'explicit') return person
-  // Their own words where the answer gave each person some; the shared moment only where it did not.
-  const said = shot.people.find(one => one.key === person.charId)?.description || shot.place || ''
+  // Only words that are this person's alone undress them: a moment shared word for word with
+  // another, or the shared place, does not say which of them is bare.
+  const own = shot.people.find(one => one.key === person.charId)?.description ?? ''
+  const said = shot.people.some(one => one.key !== person.charId && one.description === own) ? '' : own
   if (!BED_COVERS.test(said) || !NOTHING_ON.test(said)) return person
   const { customOutfits: _custom, ...rest } = person
   return { ...rest, outfit: ['naked_sheet'], peOutfit: ['naked_sheet'], swimOutfit: ['naked_sheet'] }

@@ -156,6 +156,12 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
         return
       }
       if (runStale(run) || !canSendPhotos()) return
+      // The texts belong to the slot that followed the night; a render that outlasts it is dropped.
+      const now = photoGame()
+      if (now.date !== game.date || now.time !== game.time) {
+        console.warn(`[photo] ${sender.firstName}'s aftermath photo finished after its slot, so it is dropped: ${file}`)
+        return
+      }
       const last = sendLateText(sender.charId, picked.texts, { run }).at(-1)
       if (!last) {
         console.warn(`[photo] ${sender.firstName}'s aftermath photo could not be sent, so it is dropped: ${file}`)

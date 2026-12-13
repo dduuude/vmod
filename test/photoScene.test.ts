@@ -182,6 +182,8 @@ describe('the words of a scene photo', () => {
     const text = scenePhotoText(shotOf({ action: 'She smells a rose and says she may stay. Rose laughs.' }, 'The rose garden'), [may])
     expect(text).toContain('The rose garden')
     expect(text).toContain('smells a rose and says she may stay. her laughs')
+    // A place called by her name keeps it.
+    expect(scenePhotoText(shotOf({ action: 'She waits in the Rose Garden' }), [may])).toContain('in the Rose Garden')
   })
 
   it('reads her own phone as her hands and a bare "nothing" alone as closed eyes', () => {
@@ -210,6 +212,10 @@ describe('bare under the covers in an aftermath photo', () => {
     const picture = shot('She lies bare under the sheets', 'He sits on the edge of the bed in his hoodie')
     expect(sceneDressed(her, picture, 'suggestive').outfit).toEqual(['naked_sheet'])
     expect(sceneDressed(him, picture, 'suggestive').outfit).toEqual(['hoodie'])
+    // One sentence given to both, or only the shared place, does not say who is bare.
+    expect(sceneDressed(her, shot(moment, moment), 'suggestive').outfit).toEqual(['blazer'])
+    expect(sceneDressed(him, shot(moment, moment), 'suggestive').outfit).toEqual(['hoodie'])
+    expect(sceneDressed(her, shot('', ''), 'suggestive').outfit).toEqual(['blazer'])
   })
 
   it('reads bare feet and rain on the window as dressed', () => {

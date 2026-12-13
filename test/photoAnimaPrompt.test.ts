@@ -29,6 +29,11 @@ it('puts each person of a group where the scene names them, and the rest after i
   const unnamed = buildAnimaPhotoPrompt([her, him], 'everyday', 'They smile at the station.').positive
   expect(unnamed).toContain('They smile at the station. A girl with red hair, tan skin, wearing coat. A boy with black hair, fair skin, wearing coat.')
   expect(buildAnimaPhotoPrompt([her, her, him], 'everyday', 'They smile.').positive).toContain('2girls, 1boy')
+  // A girl whose label is bare does not take the start of another girl's.
+  const plain = character({ baseAppearance: ['1girl'] })
+  const dark = character({ baseAppearance: ['1girl', 'black_hair'] })
+  expect(buildAnimaPhotoPrompt([plain, dark], 'everyday', 'The girl with black hair waves at the girl.').positive)
+    .toContain('A girl with black hair, fair skin, wearing coat, waves at a girl with fair skin, wearing coat')
 })
 
 it('tells apart people who share a hair colour, by shade, then length, then count', () => {

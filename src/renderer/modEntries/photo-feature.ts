@@ -168,7 +168,7 @@ registerHooks(PHOTO_FEATURE_ID, {
   // The engine is read fresh first, so a ComfyUI that came up mid-game draws on the engine main expects.
   slotSettled: (ctx) => {
     const run = currentRun()
-    void Promise.allSettled([refreshPhotoPpm(), refreshPhotoConfiguration()]).then(() => {
+    void Promise.allSettled([refreshPhotoPpm(), refreshPhotoConfiguration(false, true)]).then(() => {
       if (runStale(run)) return
       requestScenePhoto(ctx)
       requestAftermathPhoto(ctx)
