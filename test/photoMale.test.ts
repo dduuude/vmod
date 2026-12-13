@@ -246,6 +246,7 @@ describe('male coverage and gates', () => {
     expect(describedPhotoTier('In his gym shorts, winding down after practice', 'male')).toBe('everyday')
     expect(describedPhotoTier('Shorts, shoes off, on the couch', 'male')).toBe('everyday')
     expect(describedPhotoTier('in his shorts and socks, shoes off', 'male')).toBe('everyday')
+    expect(describedPhotoTier('in his shorts with his shoes off', 'male')).toBe('everyday')
   })
 
   it.each([
@@ -259,7 +260,9 @@ describe('male coverage and gates', () => {
     'his shorts are pulled down',
     'his boxers have been pulled off',
     'his shorts are completely off',
-    'his boxers were slipped off'
+    'his boxers were slipped off',
+    'his shorts and socks are off',
+    'his shorts have been taken all the way off'
   ])('keeps %s behind the explicit gate', (caption) => {
     expect(describedPhotoTier(caption, 'male')).toBe('explicit')
     expect(

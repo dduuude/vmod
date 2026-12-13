@@ -293,6 +293,11 @@ describe('a picture of anybody but her', () => {
     expect(describesSomebodyElse('riding her new bike to class')).toBe(false)
     expect(describesSomebodyElse('kissing her on her bike')).toBe(true)
     expect(describesSomebodyElse('kissing her beside her dog')).toBe(true)
+    // Her own animal or thing only where it ends the phrase: a dog walker or a cat sitter is a person.
+    expect(describesSomebodyElse('Kissing her dog walker on the lips')).toBe(true)
+    expect(describesSomebodyElse('kissing her cat sitter')).toBe(true)
+    expect(describesSomebodyElse('kissing her dog-loving wife')).toBe(true)
+    expect(describesSomebodyElse('kissing her old dog goodbye')).toBe(false)
   })
 
   it('leaves a picture somebody else took of her alone', () => {

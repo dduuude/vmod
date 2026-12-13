@@ -248,10 +248,11 @@ export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'f
     const explicit = EXPLICIT_WORDS.filter(
       (word) => !upperOnly.includes(word) && !onlyGarment.includes(word)
     )
-    // The garment itself coming off, within its own phrase: "shorts are completely off", "boxers
-    // were slipped off", but not "shorts, shoes off" or "shorts and socks off".
+    // The garment coming off within its own clause, "and" included: "shorts and socks are off",
+    // "shorts have been taken all the way off". A comma, or a word starting another predicate
+    // ("with his shoes off"), ends the clause, so "shorts, shoes off" stays dressed.
     const bottomOff =
-      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: (?!(?:and|but|or|with|while|shoes|socks|shirt|hoodie|jacket|hat|cap|sneakers|boots|top|tee|sweater|glasses|headphones)\b)[a-z'-]+){0,4} (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
+      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: (?!(?:with|without|while|but|as|after|before|then|so|when|until)\b)[a-z'-]+){0,8} (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
     const onlyTop =
       /\b(?:wearing only|wearing nothing but|dressed in only|clad only in|in only his)\b/.test(
         text
@@ -342,8 +343,11 @@ const HER_OWN_THING =
 /** Words that start a phrase of their own, so what follows them is not hers: "kissing her on her bike". */
 const NOT_A_MODIFIER =
   '(?:on|in|at|beside|by|near|next|with|to|toward|towards|under|over|behind|against|across|around|from|for|of|onto|into|while|and|or|but|as|the|a|an|her|his|their|my|your)'
+/** What may follow her own thing for it to end the phrase: "her dog walker" is a person. */
+const PHRASE_ENDS =
+  '(?=\\s*(?:$|[,.;:!?)])|\\s+(?:on|in|at|across|around|along|through|to|toward|towards|into|onto|over|under|past|up|down|by|near|beside|behind|with|without|while|and|or|but|as|for|from|before|after|again|gently|softly|goodbye|goodnight|hello)\\b)'
 const HER_AS_PARTNER = new RegExp(
-  `\\b(?:kissing|riding) her\\b(?!(?:\\s+(?!${NOT_A_MODIFIER}\\b)[a-z'-]+){0,2}?\\s+${HER_OWN_THING}\\b)`
+  `\\b(?:kissing|riding) her\\b(?!(?:\\s+(?!${NOT_A_MODIFIER}\\b)[a-z'-]+){0,2}?\\s+${HER_OWN_THING}(?![\\w-])${PHRASE_ENDS})`
 )
 
 /** Whether a caption puts anybody but her in the picture. */
