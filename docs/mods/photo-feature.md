@@ -195,12 +195,14 @@ your engine's **Your place in scene photos** switch is on and **Your look** is f
 the two of you side by side, each with your own action, with ComfyUI-ppm; with Explicit photos
 on, you can be touching, each on your own side of the picture.
 
-Her texts arrive once the picture is ready, so a photo that fails to draw sends nothing. After
-that it is an ordinary DM photo: reroll, redraw and the **i** panel work as for any other.
+Her texts arrive as soon as they are written, with the photo loading under them, and only in the
+slot right after the scene: one that comes later is not sent. From there it is an ordinary DM
+photo: a picture that fails to draw can be rerolled, and redraw and the **i** panel work as for
+any other.
 
 For modders, Photo reads the same `slotSettled` call, makes its own `aftermath-photo` request,
-draws the picture, then sends her texts with the kit's `sendLateText` and hangs the picture on
-the last one. The photo's prompt data keeps the framing and the outfit chosen for you.
+sends her texts with the kit's `sendLateText` and hangs the waiting picture on the last one,
+which then draws in place. The photo's prompt data keeps the framing and the outfit chosen for you.
 
 ## Your look
 
