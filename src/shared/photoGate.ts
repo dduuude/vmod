@@ -249,11 +249,11 @@ export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'f
       (word) => !upperOnly.includes(word) && !onlyGarment.includes(word)
     )
     // The garment coming off within its own clause: "shorts and socks are off", "shorts have been
-    // taken all the way off". "And" may join another garment but not another action, and a comma
-    // or a word starting another predicate ends the clause, so "shorts and taking his shoes off"
-    // and "shorts, shoes off" stay dressed.
+    // taken all the way off". "And" may join another garment, described or not ("and his damp
+    // socks"), but not another action. A comma or a word starting another predicate ends the
+    // clause, so "shorts and taking his shoes off" and "shorts, shoes off" stay dressed.
     const bottomOff =
-      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: and (?:his |her |the )?(?:pants|shorts|trousers|boxers|briefs|underwear|jeans|socks|shoes|sneakers|boots|sandals|shirt|t-shirt|tee|top|jacket|hoodie|belt))*(?: (?!(?:and|with|without|while|but|as|after|before|then|so|when|until)\b)[a-z'-]+){0,8} (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
+      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: and (?:(?:his|her|the|a|an) )?(?:(?!(?:his|her|the|a|an|and|with|without|while|but|as|after|before|then|so|when|until)\b)(?![a-z'-]*ing\b)[a-z'-]+ ){0,2}?(?:pants|shorts|trousers|boxers|briefs|underwear|jeans|socks|shoes|sneakers|boots|sandals|shirt|t-shirt|tee|top|jacket|hoodie|belt))*(?: (?!(?:and|with|without|while|but|as|after|before|then|so|when|until)\b)[a-z'-]+){0,8} (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
     const onlyTop =
       /\b(?:wearing only|wearing nothing but|dressed in only|clad only in|in only his)\b/.test(
         text
