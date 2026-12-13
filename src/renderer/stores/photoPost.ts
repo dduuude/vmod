@@ -44,7 +44,7 @@ import { renderPhoto } from './photoWebp'
 function settlePostPhoto(
   image: string | undefined,
   charId: string,
-  companionIds: readonly string[]
+  companions: readonly Pick<Character, 'gender'>[]
 ): { tier: PhotoTier; scene: string } | null {
   const scene = image?.trim()
   if (!scene || !canSendPhotos()) return null
@@ -53,7 +53,7 @@ function settlePostPhoto(
   const game = photoGame()
   const character = game.characters[charId]
   if (!character) return null
-  const genders = photoPeople(companionIds, id => game.characters[id]).map(genderOf)
+  const genders = companions.map(genderOf)
   const gender = genderOf(character)
   const companionGender = genders.find(other => other !== gender) ?? genders[0]
   const verdict = settlePhoto({
@@ -112,7 +112,7 @@ export async function preparePostPhoto(
   image: string | undefined,
   companionIds: readonly string[] = []
 ): Promise<PreparedPostPhoto | null> {
-  const shot = settlePostPhoto(image, charId, companionIds)
+  const shot = settlePostPhoto(image, charId, photoPeople(companionIds, id => photoGame().characters[id]))
   if (!shot) return null
   const game = photoGame()
   const poster = game.characters[charId]
@@ -151,7 +151,8 @@ export async function prepareScenePostPhoto(
   if (sceneShot.people.some(({ key, description }) =>
     describedPhotoTier(description, genderOf(pictured.find(person => person.charId === key))) === 'explicit'
   )) return null
-  const shot = settlePostPhoto(scene, poster.charId, companions)
+  // The reader is no character, so the people already read stand in for the keys.
+  const shot = settlePostPhoto(scene, poster.charId, people)
   if (!shot || (shot.tier !== 'everyday' && !SWIMWEAR.test(scene))) return null
   const file = await reservePostPhotoName(poster.charId)
   return file ? { shot, file, companions, sceneShot } : null
