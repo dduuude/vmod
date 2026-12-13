@@ -33,7 +33,7 @@ import { clearEarlyPhotos, sendPhoto, startDmPhoto } from '../stores/photoTurn'
 import { feedCompanionsFor, withFeedPicturesRequest } from '../stores/photoGroup'
 import { requestScenePhoto, sceneFilings } from '../stores/photoScene'
 import { requestAftermathPhoto } from '../stores/photoAftermath'
-import { character, gameFacts, modOptionOn } from '@vx/modkit/renderer'
+import { character, currentRun, gameFacts, modOptionOn, runStale } from '@vx/modkit/renderer'
 import { postPhoto } from '../stores/photoRecords'
 import { registerTermFiles } from '@vx/modkit/shared'
 import { ownsPostComments, registerHooks } from '@vx/modkit/renderer'
@@ -165,11 +165,14 @@ registerHooks(PHOTO_FEATURE_ID, {
 
   // Each slot asks again whether ComfyUI-ppm is there, so a ComfyUI started or given ppm mid-game
   // is noticed by the next slot's pictures. Main keeps the answer for a minute, so this is cheap.
+  // The engine is read fresh first, so a ComfyUI that came up mid-game draws on the engine main expects.
   slotSettled: (ctx) => {
-    requestScenePhoto(ctx)
-    requestAftermathPhoto(ctx)
-    void refreshPhotoPpm()
-    void refreshPhotoConfiguration()
+    const run = currentRun()
+    void Promise.allSettled([refreshPhotoPpm(), refreshPhotoConfiguration()]).then(() => {
+      if (runStale(run)) return
+      requestScenePhoto(ctx)
+      requestAftermathPhoto(ctx)
+    })
   },
 
   // A picture whose render outlived the save that asked for it: found on disk, or given up on.
