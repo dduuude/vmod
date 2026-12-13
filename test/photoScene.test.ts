@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkScenePhoto, sceneDressed, scenePhotoReader, sceneReaderPerson, type ScenePhotoCall } from '../src/shared/photoScene'
-import { buildAnimaPhotoPrompt, buildDuoPhotoPrompt, buildPhotoPrompt, duoOrder, sceneDuoParts, scenePhotoText, sceneWardrobeTexts } from '../src/shared/photoPrompt'
+import { buildAnimaPhotoPrompt, buildDuoPhotoPrompt, buildPhotoPrompt, duoOrder, sceneDuoParts, scenePhotoText, sceneShotTags, sceneWardrobeTexts } from '../src/shared/photoPrompt'
 import { character } from './fixtures'
 import { emptyPlayerLook, parsePlayerLook, rerollPlayerLook, SCENE_LOOK_FIELDS } from '../src/shared/photoPlayerLook'
 import { normalizePhoto } from '../src/shared/photoTypes'
@@ -190,6 +190,10 @@ describe('the words of a scene photo', () => {
     expect(scenePhotoText(shotOf({ looking_at: 'the camera' }), [may])).toContain('Looking at the viewer')
     expect(scenePhotoText(shotOf({ looking_at: 'nothing in particular' }), [may])).not.toContain('Eyes closed')
     expect(scenePhotoText(shotOf({ looking_at: 'nothing' }), [may])).toContain('Eyes closed')
+    // The tags agree with the words: only a camera that is not hers looks back.
+    expect(sceneShotTags(shotOf({ looking_at: 'her camera' }), 1).positive).not.toContain('looking at viewer')
+    expect(sceneShotTags(shotOf({ looking_at: 'the camera screen' }), 1).positive).not.toContain('looking at viewer')
+    expect(sceneShotTags(shotOf({ looking_at: 'the camera' }), 1).positive).toContain('looking at viewer')
   })
 })
 

@@ -1394,7 +1394,12 @@ const FRAME_WORDS: Record<SceneFrame, { group: string; solo: string; anima: stri
 
 /** "The camera" said where people look is the viewer: said of a camera, one was drawn. */
 function lookedAt(value: string, people: readonly Character[]): string {
-  return stripSceneNames(value, people)
+  return towardViewer(stripSceneNames(value, people))
+}
+
+/** Her own phone is her hands and a screen is a screen; any other camera, lens or phone is the viewer. */
+function towardViewer(value: string): string {
+  return value
     .replace(/\b(her|his|their|my|your) (?:phone|camera|lens)(?: screen)?\b/gi, '$1 hands')
     .replace(/\b(?:the |a )?(?:camera|lens|phone) screen\b/gi, 'the screen')
     .replace(/\b(?:the |a )?(?:camera|lens|phone)\b/gi, 'the viewer')
@@ -1405,7 +1410,7 @@ const EYES_CLOSED = /\b(?:eyes? (?:are |is )?closed|closes? (?:her|his|their) ey
 
 /** Whether a moment looks at the viewer. */
 function atTheViewer(moment: ScenePhotoMoment): boolean {
-  return /\b(?:viewer|camera|lens)\b/i.test(moment.lookingAt ?? '')
+  return /\bviewer\b/i.test(towardViewer(moment.lookingAt ?? ''))
 }
 
 /**
