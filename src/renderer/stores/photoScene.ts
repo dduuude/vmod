@@ -17,7 +17,7 @@ import { prepareScenePostPhoto, startHeldPostPhoto, type PreparedPostPhoto } fro
 import { photoInvoke } from './photoInvoke'
 import { currentPhotoConfiguration } from './photoConfiguration'
 import { currentPhotoPpmState } from './photoPpm'
-import { emptyPlayerLook } from '../../shared/photoPlayerLook'
+import { playerLookFilled } from '../../shared/photoPlayerLook'
 import { loadPlayerLook } from './photoPortrait'
 import { postPhoto } from './photoRecords'
 import { PHOTO_FEATURE_ID } from '../../shared/photoDefinition'
@@ -126,7 +126,8 @@ export function requestScenePhoto({ before, ledger, closingCast }: SlotSettled):
       ? await loadPlayerLook(playthroughId)
       : null
     if (runStale(run) || !canSendPhotos()) return
-    const look = lookResult?.ok ? lookResult.data ?? emptyPlayerLook() : null
+    // A look never filled in draws nobody in particular, so the reader stays out of the picture.
+    const look = lookResult?.ok && lookResult.data && playerLookFilled(lookResult.data) ? lookResult.data : null
     const gender = readerGenderOf(game.readerPronouns) ?? look?.drawAs
     const reader = look && gender ? scenePhotoReader(game.readerName, gender, look, engine) : null
     if (reader) {
