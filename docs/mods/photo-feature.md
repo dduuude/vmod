@@ -126,7 +126,9 @@ the poster the arm holding the phone. The picture belongs to the poster’s gall
 recent ComfyUI, tested on 0.37.1, and the game's ComfyUI restarts once it is installed. Until the
 pack's state is known, SDXL photos show one person. Older photos of two stay visible; their next
 SDXL redraw uses ppm, with new halves shown in the info panel beforehand. Without ppm, an SDXL
-redraw of a photo of two fails and keeps the old picture.
+redraw of a photo of two fails and keeps the old picture. A feed photo of three or four made while
+Anima is chosen but has fallen back to SDXL is drawn as the poster alone, and so is its redraw; the
+post still tags the others.
 
 Still being tuned on SDXL: a face, outfit or colour sometimes comes out wrong. Close-ups and rear
 views hold less well than plain shots. Where one person reaches into the other's half, a hand, an
