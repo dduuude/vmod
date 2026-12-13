@@ -1338,8 +1338,9 @@ function stripSceneNames(value: string, people: readonly Character[]): string {
   if (!people.some(person => person.charId === SCENE_READER_KEY)) named.push({ name: 'the reader', male: null })
   named.sort((a, b) => b.name.length - a.name.length)
   const byName = new Map(named.map(one => [one.name.toLowerCase(), one.male]))
-  const match = named.map(one => escaped(one.name)).join('|')
-  return value.replace(new RegExp(`\\b(${match})(['’]s)?\\b`, 'gi'), (_, name: string, possessive: string | undefined, at: number) => {
+  // A name is matched as written, capital and all, so "a rose" or "may" stays a word; "the reader" in any case.
+  const match = named.map(one => one.name === 'the reader' ? '[Tt]he [Rr]eader' : escaped(one.name)).join('|')
+  return value.replace(new RegExp(`\\b(${match})(['’]s)?\\b`, 'g'), (_, name: string, possessive: string | undefined, at: number) => {
     const male = byName.get(name.toLowerCase())
     if (male == null || value.slice(0, at).trim() === '') return ''
     return possessive ? (male ? 'his' : 'her') : (male ? 'him' : 'her')
@@ -1393,11 +1394,14 @@ const FRAME_WORDS: Record<SceneFrame, { group: string; solo: string; anima: stri
 
 /** "The camera" said where people look is the viewer: said of a camera, one was drawn. */
 function lookedAt(value: string, people: readonly Character[]): string {
-  return stripSceneNames(value, people).replace(/\b(?:the |a )?(?:camera|lens|phone)\b/gi, 'the viewer')
+  return stripSceneNames(value, people)
+    .replace(/\b(her|his|their|my|your) (?:phone|camera|lens)(?: screen)?\b/gi, '$1 hands')
+    .replace(/\b(?:the |a )?(?:camera|lens|phone) screen\b/gi, 'the screen')
+    .replace(/\b(?:the |a )?(?:camera|lens|phone)\b/gi, 'the viewer')
 }
 
 /** Eyes closed, said as where someone looks: they look at nothing. */
-const EYES_CLOSED = /\b(?:eyes? (?:are |is )?closed|closes? (?:her|his|their) eyes|nothing|asleep)\b/i
+const EYES_CLOSED = /\b(?:eyes? (?:are |is )?closed|closes? (?:her|his|their) eyes|nothing(?! in particular)|asleep)\b/i
 
 /** Whether a moment looks at the viewer. */
 function atTheViewer(moment: ScenePhotoMoment): boolean {

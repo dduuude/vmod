@@ -171,3 +171,24 @@ describe('the reader in an after-scene photo', () => {
   })
 
 })
+
+describe('the words of a scene photo', () => {
+  const may = character({ charId: 'a', firstName: 'May', lastName: 'Rose' })
+  const shotOf = (person: Record<string, string>, place = 'the quad') => checkScenePhoto({
+    ...candidate('a'), place, people: [{ ...candidate('a').people[0], ...person }]
+  }, anima)!.shot
+
+  it('takes out a name as written, not the word it shares', () => {
+    const text = scenePhotoText(shotOf({ action: 'She smells a rose and says she may stay. Rose laughs.' }, 'The rose garden'), [may])
+    expect(text).toContain('The rose garden')
+    expect(text).toContain('smells a rose and says she may stay. her laughs')
+  })
+
+  it('reads her own phone as her hands and a bare "nothing" alone as closed eyes', () => {
+    expect(scenePhotoText(shotOf({ looking_at: 'her phone' }), [may])).toContain('Looking at her hands')
+    expect(scenePhotoText(shotOf({ looking_at: 'the camera screen' }), [may])).toContain('Looking at the screen')
+    expect(scenePhotoText(shotOf({ looking_at: 'the camera' }), [may])).toContain('Looking at the viewer')
+    expect(scenePhotoText(shotOf({ looking_at: 'nothing in particular' }), [may])).not.toContain('Eyes closed')
+    expect(scenePhotoText(shotOf({ looking_at: 'nothing' }), [may])).toContain('Eyes closed')
+  })
+})
