@@ -288,6 +288,9 @@ describe('a picture of anybody but her', () => {
     expect(describesSomebodyElse('kissing her on the couch', 'male')).toBe(true)
     expect(describesSomebodyElse('kissing her neck', 'male')).toBe(true)
     expect(describesSomebodyElse('riding her', 'male')).toBe(true)
+    expect(describesSomebodyElse('kissing her wife on the lips')).toBe(true)
+    expect(describesSomebodyElse('kissing her tenderly', 'male')).toBe(true)
+    expect(describesSomebodyElse('riding her new bike to class')).toBe(false)
   })
 
   it('leaves a picture somebody else took of her alone', () => {

@@ -248,9 +248,10 @@ export function describedPhotoTier(photoPrompt: string, gender: PhotoGender = 'f
     const explicit = EXPLICIT_WORDS.filter(
       (word) => !upperOnly.includes(word) && !onlyGarment.includes(word)
     )
-    // The garment itself coming off: "shorts pulled down", not "shorts, shoes off".
+    // The garment itself coming off, within its own phrase: "shorts are completely off", "boxers
+    // were slipped off", but not "shorts, shoes off" or "shorts and socks off".
     const bottomOff =
-      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: (?:are|is|was|were|have|has|had|been|being|got|gets|getting|now|already|still|pulled|pushed|tugged|slid|shoved|yanked|taken|kicked|hanging|bunched|halfway|all the way))* (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
+      /\b(?:pulling|tugging|sliding|taking) (?:down|off) (?:his |her |the )?(?:pants|shorts|boxers|briefs|underwear)\b|\b(?:bottomless|no (?:bottoms|underwear|boxers|briefs|pants)|without (?:underwear|boxers|briefs|pants)|(?:pants|shorts|trousers|boxers|briefs|underwear)(?: (?!(?:and|but|or|with|while|shoes|socks|shirt|hoodie|jacket|hat|cap|sneakers|boots|top|tee|sweater|glasses|headphones)\b)[a-z'-]+){0,4} (?:down|off|aside)|(?:naked|nude|bare) (?:from the waist down|below the waist)|nothing (?:on )?below)\b/
     const onlyTop =
       /\b(?:wearing only|wearing nothing but|dressed in only|clad only in|in only his)\b/.test(
         text
@@ -332,11 +333,15 @@ const PARTNER_BODY_WORDS = ['penis', 'cock', 'dick']
 const TOY_WORDS = ['dildo', 'vibrator', 'toy', 'magic wand']
 
 /**
- * "Kissing her" or "riding her" with a person on the other end: nothing after it, a word that
- * carries on the act, or a part of her body. "Riding her bike" and "kissing her cat" are hers.
+ * "Kissing her" or "riding her" is somebody else unless what follows is plainly one of her own
+ * animals or things: "riding her bike", "kissing her old cat". Anything else, a person, a body
+ * part or a word carrying on the act, stays a partner.
  */
-const HER_AS_PARTNER =
-  /\b(?:kissing|riding) her(?=\s*(?:$|[,.;:!?)])|\s+(?:on|in|at|while|and|with|as|from|to|by|under|over|against|before|after|during|until|softly|gently|slowly|hard|again|back|deeply|passionately|neck|lips|cheeks?|forehead|face|body|breasts?|tits|thighs?|pussy|shoulders?|ears?|mouth|stomach|belly|nipples?)\b)/
+const HER_OWN_THING =
+  '(?:pet|cat|kitten|dog|puppy|pup|horse|pony|bunny|rabbit|hamster|bird|parrot|bike|bicycle|scooter|skateboard|board|motorbike|motorcycle|moped|phone|mug|cup|coffee|plushie|plush|teddy|stuffed animal|pillow|guitar|trophy|medal|ring|necklace)s?'
+const HER_AS_PARTNER = new RegExp(
+  `\\b(?:kissing|riding) her\\b(?!(?:\\s+[a-z'-]+){0,2}?\\s+${HER_OWN_THING}\\b)`
+)
 
 /** Whether a caption puts anybody but her in the picture. */
 export function describesSomebodyElse(
