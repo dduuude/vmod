@@ -339,8 +339,11 @@ const TOY_WORDS = ['dildo', 'vibrator', 'toy', 'magic wand']
  */
 const HER_OWN_THING =
   '(?:pet|cat|kitten|dog|puppy|pup|horse|pony|bunny|rabbit|hamster|bird|parrot|bike|bicycle|scooter|skateboard|board|motorbike|motorcycle|moped|phone|mug|cup|coffee|plushie|plush|teddy|stuffed animal|pillow|guitar|trophy|medal|ring|necklace)s?'
+/** Words that start a phrase of their own, so what follows them is not hers: "kissing her on her bike". */
+const NOT_A_MODIFIER =
+  '(?:on|in|at|beside|by|near|next|with|to|toward|towards|under|over|behind|against|across|around|from|for|of|onto|into|while|and|or|but|as|the|a|an|her|his|their|my|your)'
 const HER_AS_PARTNER = new RegExp(
-  `\\b(?:kissing|riding) her\\b(?!(?:\\s+[a-z'-]+){0,2}?\\s+${HER_OWN_THING}\\b)`
+  `\\b(?:kissing|riding) her\\b(?!(?:\\s+(?!${NOT_A_MODIFIER}\\b)[a-z'-]+){0,2}?\\s+${HER_OWN_THING}\\b)`
 )
 
 /** Whether a caption puts anybody but her in the picture. */
