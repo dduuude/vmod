@@ -1,5 +1,7 @@
-import type { CharJob, Season, TimeSlot } from '@shared/types'
+import { messageSlotOf } from '@shared/chatVisibility'
+import type { CharJob, ChatMessage, Season, TimeSlot } from '@shared/types'
 import { shiftSlotOf } from '@shared/jobs'
+import { canHoldSlot } from '../mods/hooks'
 
 /**
  * In-game calendar helpers; fixed non-leap anchor keeps dates deterministic. 2015
@@ -203,6 +205,11 @@ export function nextSlot(date: number, time: TimeSlot): { date: number; time: Ti
   return { date: time === 1 ? date + 1 : date, time: time === 0 ? 1 : 0 }
 }
 
+/** When a reply to an idle contact reaches the phone. */
+export function idleReplyUntil(date: number, time: TimeSlot, heldMorning?: { date: number; time: TimeSlot }) {
+  return heldMorning ?? nextSlot(date, time)
+}
+
 /** {@link nextSlot} run backwards — the slot that finished before this one began. */
 export function prevSlot(date: number, time: TimeSlot): { date: number; time: TimeSlot } {
   return time === 0 ? { date: date - 1, time: 1 } : { date, time: 0 }
@@ -235,4 +242,16 @@ export function formatRelativeSlot(
   if (days > 1) return `${days} days ago`
   if (days === -1) return time === 1 ? 'tomorrow night' : 'tomorrow'
   return `in ${-days} days`
+}
+
+/**
+ * Prints the slot a text was sent in. A text from a late night reads as that night while a mod
+ * can hold one, and as the evening it belongs to otherwise.
+ */
+export function formatMessageSlot(message: Pick<ChatMessage, 'date' | 'time' | 'late'>, season: Season): string {
+  if (!message.late) return formatChatDivider(message.date, message.time, season)
+  const from = messageSlotOf(message)
+  return canHoldSlot()
+    ? `${formatShortGameDate(from.date, season)}, late night`
+    : formatChatDivider(from.date, from.time, season)
 }

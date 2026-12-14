@@ -3,11 +3,12 @@ import { MOD_CHECK_INTERVAL, modCheckDue, modUpdates, pendingChangeParts } from 
 import type { InstalledModInfo, ModSourceResult } from '@shared/modInstall'
 import { sourceList, sourceRelease } from './sourceFixtures'
 
+const address = 'https://example.com/mods'
 const installed = (id: string, status: InstalledModInfo['status'] = 'loaded'): InstalledModInfo => ({
-  id, name: id, version: '1.0.0', origin: 'installed', status, approved: true, otherVersions: [], requires: []
+  id, name: id, version: '1.0.0', origin: 'installed', status, approved: true, listedSource: address, otherVersions: [], requires: []
 })
 const sources: ModSourceResult[] = [{
-  ok: true, data: { url: 'https://example.com/mods', approvedList: true, kind: 'list',
+  ok: true, data: { url: address, approvedList: true, kind: 'list',
     source: sourceList(
       sourceRelease('one', '1.2.0'),
       sourceRelease('one', '1.1.0'),
@@ -18,9 +19,16 @@ const sources: ModSourceResult[] = [{
 }]
 describe('mod update choices', () => {
   it('finds the highest compatible release, retains the newer refusal, and puts needs-update first', () => {
-    const updates = modUpdates([installed('one'), installed('two', 'needs-update')], sources, null, false)
+    const other: ModSourceResult = { ok: true, data: {
+      url: 'https://other.example/list', approvedList: false, kind: 'list',
+      source: sourceList(sourceRelease('one', '3.0.0'), sourceRelease('unrecorded', '3.0.0'))
+    } }
+    const updates = modUpdates([
+      installed('one'), installed('two', 'needs-update'),
+      { ...installed('unrecorded'), listedSource: undefined }
+    ], [other, ...sources], null, false)
     expect(updates.map((item) => [item.mod.id, item.offer?.release.version])).toEqual([['two', '1.1.0'], ['one', '1.2.0']])
-    expect(updates[1].unavailable?.release.version).toBe('1.3.0')
+    expect(updates[1].unavailable?.version).toBe('1.3.0')
     expect(updates[1].unavailable?.problem?.missing).toEqual(['absent-hook'])
   })
 

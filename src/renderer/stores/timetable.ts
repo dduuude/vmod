@@ -200,6 +200,23 @@ export function charCommitmentAt(
   return null
 }
 
+/** What the reader has to be at in a slot: a class or a shift, as hers are, or a plan made with others. */
+export type ReaderCommitment = Commitment | { kind: 'plan'; with: readonly string[] }
+
+/**
+ * The reader's class, shift or plan in a slot, in that order, or null when the slot is his own.
+ * The class and the shift are the ones the slot cycle reads; a plan names everybody going.
+ */
+export function readerCommitmentAt(date: number, time: TimeSlot): ReaderCommitment | null {
+  const game = useGameStore.getState()
+  const classCode = playerClassNow(date, time)
+  if (classCode) return { kind: 'class', name: game.classes[classCode]?.name ?? classCode }
+  if (game.job && shiftNow(date, time) !== null) return { kind: 'shift', employer: jobDefOf(game.job.jobId)?.employer ?? 'work' }
+  const plans = game.events.filter(event => event.date === date && event.time === time)
+  if (plans.length > 0) return { kind: 'plan', with: [...new Set(plans.flatMap(event => event.charIds))] }
+  return null
+}
+
 /** True when `charId` cannot be in a scene at all — busy above, or off campus. */
 export function charUnavailableNow(charId: string, date?: number, time?: TimeSlot): boolean {
   return charBusyNow(charId, date, time) || charAwayNow(charId, date)

@@ -83,6 +83,13 @@ export const character: (id: string) => Readonly<Character> | undefined;
 export const characterInfo: (id: string) => Readonly<CharInfo> | undefined;
 
 // @public
+export function chatClock(): {
+    date: number;
+    time: TimeSlot;
+    night?: true;
+} | null;
+
+// @public
 export function CheckField(input: CheckFieldProps): JSX.Element;
 
 // @public (undocumented)
@@ -116,6 +123,15 @@ export const clock: () => Readonly<{
 
 // @public (undocumented)
 export function CloseIcon(): JSX.Element;
+
+// @public
+export type Commitment = {
+    kind: 'class';
+    name: string;
+} | {
+    kind: 'shift';
+    employer: string;
+};
 
 // @public
 export function completeStructured<T>(modId: string, request: StructuredRequest, options?: {
@@ -363,6 +379,46 @@ export function holdTurn(modId: string): Result<() => void>;
 export function imageApiConfigured(): boolean;
 
 // @public
+export interface Interlude {
+    // (undocumented)
+    clock?: 'late-night';
+    // (undocumented)
+    lines: readonly string[];
+    // (undocumented)
+    rows: readonly InterludeRow[];
+}
+
+// @public
+export interface InterludeCtx {
+    // (undocumented)
+    from: {
+        date: number;
+        time: TimeSlot;
+    };
+    ledger: LedgerResponse | null;
+    // (undocumented)
+    semesterIndex: number;
+    // (undocumented)
+    to: {
+        date: number;
+        time: TimeSlot;
+    };
+}
+
+// @public
+export function interludeNow(): InterludeNow | null;
+
+// @public
+export interface InterludeRow {
+    card?: true;
+    // (undocumented)
+    label: string;
+    line?: string;
+    // (undocumented)
+    onPick: () => void;
+}
+
+// @public
 export function invoke<T>(modId: string, name: string, args: unknown[], options?: {
     signal?: AbortSignal;
 }): Promise<Result<T>>;
@@ -464,6 +520,10 @@ export interface ModDetailProps {
 
 // @public (undocumented)
 export interface ModHooks {
+    acceptLine?: (ctx: {
+        charId: string;
+        mine: boolean;
+    }) => string | undefined;
     advancedSettingsEntry?: ComponentType<ScreenSlotProps['advancedSettingsEntry']>;
     afterDmReply?: (ctx: {
         charId: string;
@@ -476,11 +536,22 @@ export interface ModHooks {
         reply: Readonly<Record<string, unknown>>;
     }) => void;
     afterSceneReply?: (ctx: SceneReplied) => void;
+    asleepNow?: (ctx: {
+        charId: string;
+        date: number;
+        time: TimeSlot;
+        opening?: {
+            weekend: boolean;
+            homeContacts: readonly string[];
+        };
+    }) => boolean;
     // (undocumented)
     bunnyboardPage?: BunnyboardPage;
     characterFromDraft?: (draft: Readonly<Record<string, unknown>>, ctx: {
         baseAppearance: readonly string[];
     }) => Partial<Character>;
+    chatListLights?: () => boolean;
+    chatsHeader?: ComponentType<ScreenSlotProps['chatsHeader']>;
     contactPostExtra?: ComponentType<ScreenSlotProps['contactPostExtra']>;
     contactTab?: ContactTab;
     conversationFoot?: ComponentType<ScreenSlotProps['conversationFoot']>;
@@ -505,13 +576,32 @@ export interface ModHooks {
     gameEntered?: () => void;
     gameMenuEntry?: ComponentType<ScreenSlotProps['gameMenuEntry']>;
     gameModals?: Record<string, ComponentType<GameModalProps>>;
+    hangoutCheck?: (ctx: {
+        charId: string;
+        startedBy: 'reader' | 'her';
+        date: number;
+        time: TimeSlot;
+    }) => boolean;
+    interludePreview?: (ctx: InterludeCtx) => {
+        at: 'from' | 'to';
+        clock?: 'late-night';
+    } | null;
     keepSceneLedgerEntry?: (entry: Readonly<SceneLedgerEntry>) => boolean;
     landingTool?: ComponentType<ScreenSlotProps['landingTool']>;
     mapOverlay?: ComponentType<ScreenSlotProps['mapOverlay']>;
     messageAttachment?: ComponentType<ScreenSlotProps['messageAttachment']>;
     modDetail?: (mod: ModDef) => ComponentType<ModDetailProps> | undefined;
+    openingLook?: (ctx: {
+        date: number;
+        time: TimeSlot;
+        reply: Readonly<Record<string, unknown>>;
+    }) => OpeningLook | null;
     optionControls?: Record<string, ComponentType<OptionControlProps>>;
     optionPreviews?: Record<string, ComponentType<OptionPreviewProps>>;
+    ownMeetupAsks?: (ctx: {
+        charId: string;
+        description: string;
+    }) => boolean;
     panelLayer?: ComponentType<ScreenSlotProps['panelLayer']>;
     phoneOverlay?: ComponentType<ScreenSlotProps['phoneOverlay']>;
     photosPageSection?: ComponentType<ScreenSlotProps['photosPageSection']>;
@@ -532,7 +622,27 @@ export interface ModHooks {
     };
     promptText?: PromptTextSpot;
     railButton?: ComponentType<ScreenSlotProps['railButton']>;
+    readerBooked?: (ctx: {
+        date: number;
+        time: TimeSlot;
+    }) => boolean;
     readerPictureAction?: ComponentType<ReaderPictureActionProps>;
+    readReceipts?: () => boolean;
+    relaxLabel?: (ctx: {
+        date: number;
+        time: TimeSlot;
+    }) => string | undefined;
+    relaxLine?: (ctx: {
+        date: number;
+        time: TimeSlot;
+    }) => string | undefined;
+    relaxRows?: (ctx: {
+        date: number;
+        time: TimeSlot;
+    }) => readonly {
+        label: string;
+        onPick: () => void;
+    }[];
     requests?: {
         [S in keyof RequestSpots]?: (request: StructuredRequest, ctx: RequestSpots[S]) => StructuredRequest;
     };
@@ -553,6 +663,7 @@ export interface ModHooks {
     settingsSection?: ComponentType<ScreenSlotProps['settingsSection']>;
     settleSceneStats?: (resolved: SceneStats, settlement: SceneStatSettlement) => SceneStats;
     slotActivityAvailable?: (offer: SlotActivityOffer) => boolean;
+    slotInterlude?: (ctx: InterludeCtx) => Interlude | null;
     slotSettled?: (ctx: SlotSettled) => void;
     slotStatusLines?: (ctx: {
         nextSlot: number;
@@ -560,10 +671,16 @@ export interface ModHooks {
     stageLayer?: ComponentType<ScreenSlotProps['stageLayer']>;
     statActivities?: (stat: StatKey) => readonly SlotActivityOffer[];
     statFloor?: (key: StatKey) => number | undefined;
+    statusWords?: () => boolean;
     switchedOn?: (ctx: {
         atBoot: boolean;
     }) => void | Promise<void>;
+    textWhileBusy?: (ctx: {
+        charId: string;
+        commitment: Commitment;
+    }) => boolean;
     updatesTab?: UpdatesTab;
+    warnBeforeMeetup?: () => boolean;
 }
 
 // @public
@@ -608,10 +725,29 @@ export function noNsfwImages(): boolean;
 export const noteIn: Variants;
 
 // @public
+export function noteInThread(charId: string, text: string, at?: {
+    date: number;
+    time: TimeSlot;
+}): void;
+
+// @public
 export const npcRelationships: () => Readonly<NpcRelationshipMap> | undefined;
 
 // @public
 export function objectSchema(name: string, required: readonly string[], properties: Record<string, unknown>): StructuredRequest['schema'];
+
+// @public
+export interface OpeningLook {
+    // (undocumented)
+    cast?: readonly string[];
+    // (undocumented)
+    room?: {
+        kind: 'herRoom' | 'hisRoom';
+        charId: string;
+    };
+    // (undocumented)
+    until?: number;
+}
 
 // @public
 export function openPanel(id: string, arg?: string): boolean;
@@ -888,6 +1024,15 @@ export interface RailSeatProps {
 export function reachTurn(): boolean;
 
 // @public
+export type ReaderCommitment = Commitment | {
+    kind: 'plan';
+    with: readonly string[];
+};
+
+// @public
+export function readerCommitment(date: number, time: TimeSlot): ReaderCommitment | null;
+
+// @public
 export interface ReaderPictureActionProps {
     offer: (picture: Blob) => Promise<void>;
     // (undocumented)
@@ -961,6 +1106,7 @@ export interface RequestSpots {
     // (undocumented)
     'slot-intro': {
         input: SlotIntroInput;
+        ledger: LedgerResponse | null;
     };
     // (undocumented)
     dm: PromptSpots['dm'] & {
@@ -1257,6 +1403,10 @@ export interface ScreenSlotProps {
         busy: boolean;
     };
     // (undocumented)
+    chatsHeader: {
+        theme: 'day' | 'night';
+    };
+    // (undocumented)
     contactPostExtra: {
         charId: string;
         post: SocialPost;
@@ -1432,6 +1582,8 @@ export interface SlotIntroInput {
     occasionLeadUps?: readonly string[];
     occasions: readonly Occasion[];
     opening: string;
+    // (undocumented)
+    owedReplies?: readonly IntroOwedReply[];
     people: readonly Character[];
     playthroughId: string;
     posters: readonly IntroPoster[];
@@ -1458,8 +1610,22 @@ export interface SlotSettled {
     before: ReturnType<typeof useGameStore.getState>;
     // (undocumented)
     closingCast: readonly Character[];
+    lateNight?: {
+        from: {
+            date: number;
+            time: TimeSlot;
+        };
+        to: {
+            date: number;
+            time: TimeSlot;
+        };
+    };
     // (undocumented)
     ledger: LedgerResponse | null;
+    ownMeetupsLapsed?: readonly {
+        charId: string;
+        description: string;
+    }[];
 }
 
 // @public
@@ -1598,6 +1764,8 @@ export interface TextFieldProps {
 // @public
 export interface TextingPromptState {
     ages?: Readonly<Record<string, number>>;
+    asleep?: true;
+    away?: TimeSlot;
     calendar: SemesterCalendar;
     charCompanions?: NpcCompanions;
     charHaunt?: Haunt | null;
@@ -1606,11 +1774,22 @@ export interface TextingPromptState {
     classes: Record<string, ClassEntry>;
     classRosters: Readonly<Record<string, ClassRoster>>;
     // (undocumented)
+    commitment?: Commitment;
+    // (undocumented)
     date: number;
     globalTextEdits?: TextEdits<GlobalTextId>;
+    heldPlan?: string;
+    heldUntil?: {
+        date: number;
+        time: TimeSlot;
+    };
     history: GameHistory;
     historyLimit?: number;
     homecomingVisitor?: string;
+    lateNight?: {
+        date: number;
+        time: TimeSlot;
+    };
     lorebook: readonly BookEntry[];
     memoryBudget: number;
     npcRelationships: NpcRelationshipMap;
@@ -1620,6 +1799,10 @@ export interface TextingPromptState {
     romance: RomanceSetting;
     roster: readonly Character[];
     secretBudget?: number;
+    sharedClass?: {
+        name: string;
+        attended: boolean;
+    };
     springBreakAway?: readonly string[] | null;
     stats?: PlayerStats;
     // (undocumented)

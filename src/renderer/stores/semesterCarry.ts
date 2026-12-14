@@ -174,10 +174,11 @@ function carriedFeed(feed: readonly SocialPost[], shift: number): SocialPost[] {
     .sort((a, b) => a.date * 2 + a.time - (b.date * 2 + b.time))
 }
 
-/** A thread moved onto the next semester's clock, with nothing of this semester still pending. */
+/** A thread moved onto the next semester's clock, without old invitations or declines. */
 function carriedConversation(conversation: Conversation, shift: number): Conversation {
   const {
     pendingHangout: _pending,
+    queuedMeetup: _queuedMeetup,
     declined: _declined,
     turnedDown: _turnedDown,
     advice: _advice,
@@ -185,6 +186,20 @@ function carriedConversation(conversation: Conversation, shift: number): Convers
   } = conversation
   return {
     ...rest,
+    ...(conversation.owedReply ? { owedReply: { ...conversation.owedReply,
+      seenAt: { ...conversation.owedReply.seenAt, date: conversation.owedReply.seenAt.date - shift }
+    } } : {}),
+    ...(conversation.heldReply ? { heldReply: { ...conversation.heldReply,
+      until: { ...conversation.heldReply.until, date: conversation.heldReply.until.date - shift },
+      ...(conversation.heldReply.afterCommitment ? { afterCommitment: { ...conversation.heldReply.afterCommitment,
+        date: conversation.heldReply.afterCommitment.date - shift
+      } } : {}),
+      // A plan cannot be carried across semesters.
+      meetup: undefined,
+      ...(conversation.heldReply.afterClass ? { afterClass: { ...conversation.heldReply.afterClass,
+        date: conversation.heldReply.afterClass.date - shift
+      } } : {})
+    } } : {}),
     messages: conversation.messages.map((message) => ({ ...message, date: message.date - shift }))
   }
 }
