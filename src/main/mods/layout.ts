@@ -31,9 +31,19 @@ export interface InstallRecord {
   readonly source: string
   /** The zip's hash. */
   readonly sha256: string
-  /** Whether the source is on the build's approved list, which lets the mod's `main.js` run. */
+  /** Provenance on the approved list, retained even if the release is withdrawn. */
+  readonly approvedList?: true
+  /** Current approval to run the mod's `main.js`. */
   readonly approved: boolean
   readonly installedAt: string
+}
+
+/** Reads source provenance, including records written before approval and provenance were separate. */
+export function installProvenance(record?: InstallRecord) {
+  return {
+    source: typeof record?.source === 'string' && record.source ? record.source : undefined,
+    approvedList: record?.approvedList === true || record?.approved === true
+  }
 }
 
 /**

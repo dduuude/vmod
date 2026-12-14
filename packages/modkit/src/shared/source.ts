@@ -1,4 +1,4 @@
-import { MOD_ID_RULE, RESERVED_MOD_IDS, parseManifest, type Manifest } from './manifest'
+import { MANIFEST_SCHEMA, MOD_ID_RULE, RESERVED_MOD_IDS, parseManifest, type Manifest } from './manifest'
 import { parseVersion } from './range'
 
 export const SOURCE_SCHEMA = 1
@@ -41,7 +41,7 @@ export interface SourceMod<R extends SourceRelease = SourceRelease> {
   readonly releases: readonly R[]
   /** Releases retained for display metadata but unavailable to the installer. */
   readonly unavailable?: readonly (Pick<SourceRelease, 'version' | 'zip' | 'size' | 'sha256' | 'changes'> & {
-    readonly reason: 'made for a newer game'
+    readonly reason: 'made for a newer game' | 'manifest cannot be read'
   })[]
   readonly bundledIn?: string
   readonly withdrawn?: readonly { readonly version: string; readonly reason: string }[]
@@ -128,15 +128,26 @@ function readApproval(value: unknown, where: string): SourceApproval | undefined
   return { by: approval.by, pr: approval.pr as number, at: date }
 }
 
-/** Checks a future manifest's identity even though its other fields cannot be read by this core. */
-export function newerReleaseIdentity(json: unknown, error: string): { id: string; version: string } | null {
-  if (!error.startsWith('made for a newer game: manifest ') && !error.startsWith('unknown field ')) return null
-  if (!object(json) || !Number.isSafeInteger(json.manifest) || typeof json.id !== 'string' || !MOD_ID_RULE.test(json.id) ||
-      RESERVED_MOD_IDS.includes(json.id) || typeof json.version !== 'string' || !parseVersion(json.version)) return null
-  return { id: json.id, version: json.version }
-}
-
 type UnavailableRelease = NonNullable<SourceMod['unavailable']>[number]
+
+/** Checks the identity and reason of a release whose manifest cannot be used. */
+export function unavailableManifest(
+  json: unknown, error: string
+): { id: string; version: string; reason: UnavailableRelease['reason'] } | null {
+  if (
+    !object(json) || typeof json.manifest !== 'number' || !Number.isSafeInteger(json.manifest) ||
+    typeof json.id !== 'string' || !MOD_ID_RULE.test(json.id) || RESERVED_MOD_IDS.includes(json.id) ||
+    typeof json.version !== 'string' || !parseVersion(json.version)
+  ) return null
+  const { id, version } = json
+  if (json.manifest > MANIFEST_SCHEMA && error.startsWith('made for a newer game: manifest ')) {
+    return { id, version, reason: 'made for a newer game' }
+  }
+  if (json.manifest === MANIFEST_SCHEMA && error.startsWith('unknown field ')) {
+    return { id, version, reason: 'manifest cannot be read' }
+  }
+  return null
+}
 
 /** Reads a pinned release and checks its manifest against its listing. */
 function readRelease(value: unknown, id: string, versions: Set<string>): ListedRelease | UnavailableRelease {
@@ -161,9 +172,9 @@ function readRelease(value: unknown, id: string, versions: Set<string>): ListedR
   const metadata = { version: v, zip, sha256: release.sha256, size: release.size as number }
   const parsed = parseManifest(release.manifest, { id, version: v })
   if (!parsed.ok) {
-    const newer = newerReleaseIdentity(release.manifest, parsed.error)
-    if (newer && newer.id === id && newer.version === v) {
-      return { ...metadata, ...(changes ? { changes } : {}), reason: 'made for a newer game' }
+    const unavailable = unavailableManifest(release.manifest, parsed.error)
+    if (unavailable && unavailable.id === id && unavailable.version === v) {
+      return { ...metadata, ...(changes ? { changes } : {}), reason: unavailable.reason }
     }
     refuse(`${where}.manifest: ${parsed.error}`)
   }

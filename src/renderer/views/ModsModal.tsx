@@ -318,6 +318,8 @@ export function ModsModal({ theme, onClose, inGame = false, warn }: ModsModalPro
                     )}
                     {libraries.length > 0 && <span className="vu-mods-row-line">Uses {libraries.map(panel.nameOf).join(', ')}</span>}
                     {install?.withdrawn && <span className="vu-mods-row-line" data-kind="needs">Withdrawn · {install.withdrawn}</span>}
+                    {install?.origin === 'installed' && !install.source && !install.approved && !install.listedSource &&
+                      <span className="vu-mods-row-line">Updates are unavailable because this mod's source is unknown.</span>}
                     {unavailable?.problem && <ModVersionUnavailable version={unavailable.version} problem={unavailable.problem} />}
                     {dataNotes[mod.id] && <span className="vu-mods-row-line">{dataNotes[mod.id]}</span>}
                   </button>

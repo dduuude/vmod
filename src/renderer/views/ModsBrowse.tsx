@@ -52,7 +52,9 @@ export function ModsBrowse({
   const refusal = install?.origin === 'built-in' ? 'Part of this build.'
     : install?.origin === 'developer' ? 'This mod is loaded from a developer folder.'
       : current && !isCurrent && install?.listedSource !== source?.url
-        ? 'This mod can only be updated from its installed source.'
+        ? !install?.source && !install?.approved && !install?.listedSource
+          ? "Updates are unavailable because this mod's source is unknown."
+          : 'This mod can only be updated from its installed source.'
         : undefined
   const waiting = !active || panel.checking
 

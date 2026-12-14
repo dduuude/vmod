@@ -305,22 +305,27 @@ function githubRelease(version = '1.0.0', over: Record<string, unknown> = {}): a
 }
 describe('GitHub repo sources', () => {
   it('keeps only complete stable releases and shares a detached cached answer for the session', async () => {
+    const incomplete = githubRelease('6.0.0')
+    incomplete.assets[0].name = 'other-mod-6.0.0.zip'
     const releases = [
+      incomplete,
       githubRelease(),
       githubRelease('2.0.0', { draft: true }),
       githubRelease('3.0.0', { prerelease: true }),
       githubRelease('4.0.0', { assets: [] }),
       githubRelease('5.0.0', { assets: [githubRelease().assets[0]] })
     ]
-    const fetcher = vi.fn(async (address: string | URL | Request) =>
-      String(address).includes('api.github.com') ? response(releases) : response(sourceManifest())
-    )
+    const fetcher = vi.fn(async (address: string | URL | Request) => {
+      const url = new URL(String(address))
+      if (url.hostname === 'api.github.com') return response(releases)
+      return response(sourceManifest('hello-mod', url.pathname.split('/').at(-2)))
+    })
     const reader = new ModSourceReader({ fetch: fetcher })
     const [first, second] = await Promise.all([
       reader.readCustom('https://github.com/test/repo'),
       reader.readCustom('https://github.com/test/repo/')
     ])
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).toHaveBeenCalledTimes(3)
     expect(first.kind).toBe('repo')
     expect(first.source.mods[0].repo).toBe('https://github.com/test/repo')
     expect(first.source.mods[0].releases.map((release) => release.version)).toEqual(['1.0.0'])
@@ -328,15 +333,9 @@ describe('GitHub repo sources', () => {
     ;(first.source.mods as any[]).length = 0
     expect(second.source.mods).toHaveLength(1)
     expect((await reader.readCustom('https://github.com/test/repo')).source.mods).toHaveLength(1)
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).toHaveBeenCalledTimes(3)
   })
-  it('refuses mismatched and bad manifests, and retries failed reads', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(response([githubRelease()]))
-      .mockResolvedValueOnce(response(sourceManifest('other')))
-    await expect(new ModSourceReader({ fetch: fetcher }).readCustom('https://github.com/test/repo'))
-      .rejects.toMatchObject({ code: 'MOD_SOURCE_FORMAT' })
+  it('refuses bad manifests and retries failed reads', async () => {
     const retry = vi
       .fn()
       .mockResolvedValueOnce(response([githubRelease()]))

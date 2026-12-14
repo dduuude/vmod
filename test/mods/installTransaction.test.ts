@@ -9,7 +9,7 @@ import type { InstallChange, Manifest, SourceRelease } from '@vx/modkit/host/sha
 import type { FetchedModSource, ModInstallProgress } from '@shared/modInstall'
 import type { ModSessionTable } from '@shared/modSession'
 import { installPlan, revokeWithdrawn } from '../../src/main/mods/install'
-import { readInstalledFile } from '../../src/main/mods/installFiles'
+import { readInstalledFile, writeInstalledFile } from '../../src/main/mods/installFiles'
 import { ModInstaller } from '../../src/main/mods/installer'
 import { findInstalledMods, INACTIVE_RELEASE } from '../../src/main/mods/layout'
 import { applyPending, readPending, scheduleOldVersionCleanup, writePending } from '../../src/main/mods/pending'
@@ -122,7 +122,7 @@ describe('install transaction', () => {
     expect(pending.current).toEqual({ 'hello-mod': '1.0.0' })
     expect(findInstalledMods(root).mods).toEqual([])
     expect(readInstalledFile(root).mods['hello-mod']['1.0.0']).toMatchObject({
-      source: url, sha256: item.release.sha256, approved: true, installedAt: expect.any(String)
+      source: url, sha256: item.release.sha256, approved: true, approvedList: true, installedAt: expect.any(String)
     })
     expect(tx.progress.map((event) => event.phase)).toEqual(['downloading', 'downloading', 'checking', 'unpacking', 'recorded'])
     applyPending(root)
@@ -313,10 +313,20 @@ describe('pending changes', () => {
   it('holds an older version through failed and safe starts, supports rollback, and cleans after a loaded start', async () => {
     const older = bundle()
     const newer = bundle('hello-mod', '1.1.0')
-    for (const item of [older, newer]) {
-      await transaction([item]).run()
-      applyPending(root)
-    }
+    const oldListing = listing([older.release], { url: 'https://old.example/list' })
+    await transaction([older], oldListing).run()
+    applyPending(root)
+    const records = readInstalledFile(root)
+    const { approvedList: _provenance, ...legacy } = records.mods['hello-mod']['1.0.0']
+    await writeInstalledFile(root, { ...records, mods: { 'hello-mod': { '1.0.0': legacy } } })
+
+    const currentListing = listing([newer.release])
+    const plan = await service([currentListing]).plan({
+      kind: 'install', mods: { 'hello-mod': { source: url, version: '1.1.0' } }
+    })
+    expect(plan).toMatchObject({ changes: [{ id: 'hello-mod', source: url, from: '1.0.0' }] })
+    await transaction([newer], currentListing).run()
+    applyPending(root)
     const row = {
       id: 'hello-mod', manifest: newer.release.manifest, dev: false, status: 'loaded'
     } as ModSessionTable['mods'][number]
@@ -410,7 +420,9 @@ describe('removal and withdrawal', () => {
     await revokeWithdrawn(root, { ...source, source: withdrawn, approvedList: false })
     expect(readInstalledFile(root).mods['hello-mod']['1.0.0'].approved).toBe(true)
     await service([{ ...source, source: withdrawn }]).sources()
-    expect(readInstalledFile(root).mods['hello-mod']['1.0.0'].approved).toBe(false)
+    expect(readInstalledFile(root).mods['hello-mod']['1.0.0']).toMatchObject({
+      approved: false, approvedList: true
+    })
     expect(findInstalledMods(root).mods[0].version).toBe('1.0.0')
   })
 })

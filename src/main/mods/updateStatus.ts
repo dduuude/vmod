@@ -1,5 +1,5 @@
 import { mkdir } from 'fs/promises'
-import { parseManifest } from '@vx/modkit/host/shared'
+import { parseManifest, sameInstallSource } from '@vx/modkit/host/shared'
 import { isBuiltInRow, type ModSessionTable } from '@shared/modSession'
 import type { InstalledModInfo, ModSourceResult, ModUpdateStatus, PendingModChanges, PendingModDetails } from '@shared/modInstall'
 import { compareModVersions, modCheckDue, modUpdates } from '@shared/modUpdates'
@@ -7,7 +7,7 @@ import type { ModDef } from '@shared/mods'
 import { writeAtomicJson } from '../services/jsonFile'
 import { isModId, isModVersion, modPath, readInstalledFile, readModText } from './installFiles'
 import { readdirSync } from 'fs'
-import { findInstalledMods, INACTIVE_RELEASE } from './layout'
+import { findInstalledMods, INACTIVE_RELEASE, installProvenance } from './layout'
 import { redactUrl } from '../services/downloadService'
 
 const FILE = 'update-check.json'
@@ -50,7 +50,10 @@ export function installedModInfo(
     const { id, version } = row
     const session = table.mods.find((item) => item.id === id && !item.dev && !isBuiltInRow(item))
     const record = Object.hasOwn(records, id) ? records[id][version] : undefined
-    const listedSource = sources.find((result) => result.ok && result.data.url === record?.source)
+    const provenance = installProvenance(record)
+    const listedSource = sources.find((result) => result.ok && sameInstallSource(provenance, {
+      source: result.data.url, approvedList: result.data.approvedList
+    }))
     const withdrawn = approved?.ok
       ? approved.data.source.mods.find((item) => item.id === id)?.withdrawn?.find((item) => item.version === version)?.reason
       : undefined
@@ -59,7 +62,7 @@ export function installedModInfo(
       otherVersions = readdirSync(modPath(root, id), { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && isModVersion(entry.name) && entry.name !== version)
         .map((entry) => entry.name)
-        .filter((other) => records[id]?.[other]?.source === record?.source)
+        .filter((other) => sameInstallSource(provenance, installProvenance(records[id]?.[other])))
         .filter((other) => readModText(modPath(root, id, other, INACTIVE_RELEASE)) === undefined)
         .sort((a, b) => compareModVersions(b, a))
     } catch {
@@ -81,7 +84,21 @@ export class ModUpdateCheck {
   private cached: ModUpdateStatus | undefined
   private running: Promise<ModUpdateStatus> | undefined
 
-  constructor(private readonly root: () => string) {}
+  constructor(
+    private readonly root: () => string,
+    private readonly approvedAddress: () => string
+  ) {}
+
+  private usesCurrentApprovedList(sources: readonly ModSourceResult[]): boolean {
+    const approved = sources.find((row) => row.ok ? row.data.approvedList : row.approvedList)
+    if (!approved) return false
+    try {
+      const address = this.approvedAddress()
+      return approved.ok ? approved.data.url === address : approved.url === redactUrl(address)
+    } catch {
+      return !approved.ok && approved.url === undefined
+    }
+  }
 
   status(): ModUpdateStatus {
     if (this.cached) return this.cached
@@ -89,7 +106,8 @@ export class ModUpdateCheck {
       const value = JSON.parse(readModText(modPath(this.root(), FILE)) ?? 'null')
       if (value && Number.isFinite(value.checkedAt) && Array.isArray(value.sources) &&
           value.sources.every((row: ModSourceResult) => row?.ok ? Array.isArray(row.data?.source?.mods) : row?.ok === false)
-          && Number.isSafeInteger(value.count) && value.count >= 0) {
+          && Number.isSafeInteger(value.count) && value.count >= 0 &&
+          this.usesCurrentApprovedList(value.sources)) {
         return this.cached = value as ModUpdateStatus
       }
     } catch {

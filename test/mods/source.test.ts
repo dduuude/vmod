@@ -28,18 +28,22 @@ describe('parseSource', () => {
     expect(Object.isFrozen(parsed.source.mods[0].releases[0].approved)).toBe(true)
     expect(Object.isFrozen(parsed.source.mods[0].withdrawn?.[0])).toBe(true)
   })
-  it('keeps a newer release unavailable beside a usable one', () => {
-    for (const newer of [{ manifest: 2 }, { newField: true }]) {
+  it('keeps an unreadable manifest unavailable beside a usable release', () => {
+    const cases = [
+      { fields: { manifest: 2 }, reason: 'made for a newer game' },
+      { fields: { newField: true }, reason: 'manifest cannot be read' }
+    ]
+    for (const { fields, reason } of cases) {
       const old = sourceRelease('hello-mod', '1.0.0')
       const fresh = sourceRelease('hello-mod', '2.0.0')
       const raw = sourceList(old, fresh)
-      Object.assign(fresh.manifest, newer)
+      Object.assign(fresh.manifest, fields)
       const parsed = parseSource(raw)
       expect(parsed.ok).toBe(true)
       if (parsed.ok) {
         expect(parsed.source.mods[0].releases).toEqual([old])
         expect(parsed.source.mods[0].unavailable).toMatchObject([
-          { version: '2.0.0', reason: 'made for a newer game' }
+          { version: '2.0.0', reason }
         ])
       }
       expect(parseSource(sourceList(old, fresh, fresh)).ok).toBe(false)
