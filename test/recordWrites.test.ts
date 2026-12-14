@@ -308,6 +308,14 @@ describe('saveChanges', () => {
     expect(autosave).toHaveBeenCalledTimes(1)
   })
 
+  it('writes nothing while a held landing is up, so its paid night ledger is not saved over', async () => {
+    const { autosave } = stubAutosave()
+    useGameStore.setState({ interlude: { now: { clock: 'late-night' }, interlude: { lines: [], rows: [] }, pick: () => {} } as never })
+    expect(await kit.saveChanges('rec-writer')).toEqual({ ok: true, data: 'deferred' })
+    expect(autosave).not.toHaveBeenCalled()
+    useGameStore.setState({ interlude: null })
+  })
+
   it.each([
     ['MOD_WRITE_OFF', 'rec-off', () => {}],
     ['MOD_WRITE_NO_GAME', 'rec-writer', () => useGameStore.setState({ playthroughId: null })],
