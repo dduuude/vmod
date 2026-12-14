@@ -115,7 +115,11 @@ async function stageRelease(root: string, change: InstallChange, approved: boole
     await writeFile(modPath(root, id, version + '.partial', INACTIVE_RELEASE), '', { flag: 'wx' })
     if (inactive(root, id, version)) await rm(target, { recursive: true, force: true })
     await rename(partial, target)
-    return { source: change.source, sha256, approved, installedAt: new Date().toISOString() }
+    return {
+      source: change.source, sha256, approved,
+      ...(approved ? { approvedList: true } : {}),
+      installedAt: new Date().toISOString()
+    }
   } finally {
     await rm(archive, { force: true }).catch(() => {})
   }
@@ -191,7 +195,7 @@ export async function revokeWithdrawn(root: string, source: FetchedModSource): P
     for (const { version } of mod.withdrawn) {
       const record = records[version]
       if (record?.approved === true) {
-        records[version] = { ...record, approved: false }
+        records[version] = { ...record, approvedList: true, approved: false }
         changed = true
       }
     }

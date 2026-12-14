@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'util'
-import { libraryExportProblem, parseManifest, resolveInstall, resolveRemoval, type InstalledMod, type InstallRequest } from '@vx/modkit/host/shared'
+import { libraryExportProblem, parseManifest, resolveInstall, resolveRemoval, sameInstallSource, type InstalledMod, type InstallRequest } from '@vx/modkit/host/shared'
 import { appError, toAppError } from '@shared/errors'
 import type {
   FetchedModSource, ModInstallPlan, ModInstallProgress, ModPlan, ModPlanRequest, ModSourceResult,
@@ -10,7 +10,7 @@ import { satisfies } from '../../../packages/modkit/src/shared/range'
 import { redactUrl } from '../services/downloadService'
 import { checkInstallRelease, installPlan, revokeWithdrawn } from './install'
 import { isModId, isModVersion, isRecord, modPath, readInstalledFile, readModText } from './installFiles'
-import { findInstalledMods } from './layout'
+import { findInstalledMods, installProvenance } from './layout'
 import { queueRollback, readPending, scheduleOldVersionCleanup, withoutPendingChange, writePending } from './pending'
 
 interface InstallerOptions {
@@ -61,7 +61,7 @@ function installedSnapshot(root: string, pending: PendingModChanges): Record<str
         // A malformed manifest has no usable requirements. It can still be removed.
       }
     }
-    return [id, { ...manifest, version, source: record?.source }]
+    return [id, { ...manifest, version, ...installProvenance(record) }]
   }))
 }
 
@@ -282,7 +282,7 @@ export class ModInstaller {
       const old = Object.hasOwn(records, id) && Object.hasOwn(records[id], version)
         ? records[id][version]
         : undefined
-      if (current && current.source !== old?.source) {
+      if (current && !sameInstallSource(current, installProvenance(old))) {
         fail('MOD_ROLLBACK_VERSION', 'This version came from a different source.')
       }
       return queueRollback(root, id, version)
