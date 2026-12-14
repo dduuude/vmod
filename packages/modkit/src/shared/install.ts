@@ -5,11 +5,21 @@ import { orderMods } from './order'
 import { compareVersions, parseVersion, satisfies } from './range'
 import type { ModSource, SourceRelease } from './source'
 
-/** A current installed or built-in version. Source is needed only when its requirements need fetching. */
-export interface InstalledMod {
+interface InstallProvenance {
+  readonly source?: string
+  readonly approvedList?: boolean
+}
+
+/** The approved list has a stable identity. Custom listings use their canonical address. */
+export function sameInstallSource(left: InstallProvenance, right: InstallProvenance): boolean {
+  if (left.approvedList === true) return right.approvedList === true
+  return right.approvedList !== true && left.source === right.source
+}
+
+/** A current installed or built-in version. */
+export interface InstalledMod extends InstallProvenance {
   readonly version: string
   readonly name?: string
-  readonly source?: string
   readonly requires?: Readonly<Record<string, string>>
   readonly optional?: Readonly<Record<string, string>>
   readonly library?: boolean
@@ -76,7 +86,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
   const choices = new Map<string, InstallChange>()
   // Picked releases were already checked against this core.
   const picked = new WeakSet<InstalledMod>()
-  const sources = new Map(input.sources.map((source) => [source.url, source.source]))
+  const sources = new Map(input.sources.map((source) => [source.url, source]))
   if (sources.size !== input.sources.length)
     return refused('A source address is supplied more than once')
   const requests = Object.keys(input.request).sort()
@@ -84,6 +94,13 @@ export function resolveInstall(input: InstallInput): InstallResolution {
     ...input.sources.filter(({ approvedList }) => approvedList).map(({ url }) => url),
     ...input.sources.filter(({ approvedList }) => !approvedList).map(({ url }) => url)
   ]
+  /** Resolves approved provenance to the current list and custom provenance to its own address. */
+  function listedAddress(mod: InstalledMod): string | undefined {
+    if (mod.approvedList === true) return input.sources.find((source) => source.approvedList === true)?.url
+    if (mod.source && sources.get(mod.source)?.approvedList !== true) return mod.source
+    return undefined
+  }
+
   const roots = [
     ...new Set([
       ...requests,
@@ -135,7 +152,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
   ).blocked
   /** Lists compatible releases still offered by one source. */
   function available(id: string, source: string): readonly SourceRelease[] | null {
-    const mod = sources.get(source)?.mods.find((mod) => mod.id === id)
+    const mod = sources.get(source)?.source.mods.find((mod) => mod.id === id)
     if (!mod) return null
     return mod.releases.filter(
       (release) =>
@@ -145,7 +162,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
   /** Records a chosen release and its previous installed version. */
   function pick(id: string, source: string, release: SourceRelease): void {
     const previous = own(input.installed, id)
-    const mod = { ...release.manifest, source }
+    const mod = { ...release.manifest, source, approvedList: sources.get(source)?.approvedList }
     picked.add(mod)
     selected.set(id, mod)
     choices.set(id, { id, source, release, ...(previous ? { from: previous.version } : {}) })
@@ -156,9 +173,12 @@ export function resolveInstall(input: InstallInput): InstallResolution {
     const request = input.request[id]
     const previous = own(input.installed, id)
     if (own(input.builtIn, id)) return refused(`${id} is already part of this build`)
-    if (previous && request.source !== previous.source &&
-        (previous.source !== undefined || previous.version !== request.version)) {
-      return refused(`${id} is installed from ${previous.source ?? 'an unknown source'} and cannot be replaced from ${request.source}`)
+    const hasOrigin = previous?.approvedList === true || previous?.source !== undefined
+    if (
+      previous && request.source !== listedAddress(previous) &&
+      (hasOrigin || previous.version !== request.version)
+    ) {
+      return refused(`${id} is installed from ${previous.approvedList === true ? 'the approved list' : previous.source ?? 'an unknown source'} and cannot be replaced from ${request.source}`)
     }
     const release = available(id, request.source)?.find(
       (release) => release.version === request.version
@@ -206,7 +226,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
     for (const by of discovery) {
       const mod = selected.get(by)
       if (!mod) continue
-      const source = mod.source
+      const source = listedAddress(mod)
       for (const [id, range] of Object.entries(mod.requires ?? {})) {
         // An unmet requirement the plan touches on neither side, and no change needs, stays as it was.
         if (unchanged(by) && unchanged(id) && !needed.has(by) && brokenBefore(id, range)) continue
@@ -287,7 +307,8 @@ export function resolveInstall(input: InstallInput): InstallResolution {
     const activeDemands = [...demands].map(([id, allRanges]) => {
       const ranges = allRanges.filter((demand) => !replacing.has(demand.by))
       const previous = own(input.installed, id)
-      const candidates = previous ? (previous.source ? [previous.source] : []) : requirementSources(ranges)
+      const address = previous && listedAddress(previous)
+      const candidates = previous ? (address ? [address] : []) : requirementSources(ranges)
       return { id, ranges, candidates, previous }
     })
     const rank = (source: string | undefined): number => {
@@ -332,7 +353,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
           `${need}; greedy selection ${id}@${current.version} does not meet every range${detail}`
         )
       }
-      if (previous && !previous.source) {
+      if (previous && !previous.source && previous.approvedList !== true) {
         return refused(`${need}; no source is recorded for installed ${id}${detail}`)
       }
       if (!candidates.length) {

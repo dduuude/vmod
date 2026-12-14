@@ -5,9 +5,9 @@ import { appError, toAppError } from '@shared/errors'
 import { APPROVED_MOD_SOURCE } from '@shared/modSource'
 import type { FetchedModSource, ModSourceResult } from '@shared/modInstall'
 import {
-  newerReleaseIdentity,
   parseManifest,
   parseSource,
+  unavailableManifest,
   type SourceMod
 } from '@vx/modkit/host/shared'
 import { redactUrl } from '../services/downloadService'
@@ -372,25 +372,24 @@ export class ModSourceReader {
       const releases = await Promise.all(batch.map(async ({ assets, manifestUrl }) => {
         const { json } = await read(modSourceAddress(manifestUrl))
         const parsed = parseManifest(json)
-        const identity = parsed.ok ? parsed.manifest : newerReleaseIdentity(json, parsed.error)
+        const unavailable = parsed.ok ? null : unavailableManifest(json, parsed.error)
+        const identity = parsed.ok ? parsed.manifest : unavailable
         if (!identity) fail('MOD_SOURCE_FORMAT', `GitHub release manifest: ${!parsed.ok && parsed.error}`)
         const release = repoRelease(assets, identity)
-        if (!release) {
-          fail('MOD_SOURCE_FORMAT', `GitHub release manifest has no matching zip for ${identity.id}@${identity.version}.`)
-        }
-        return { identity, release, parsed }
+        return { identity, release, parsed, unavailable }
       }))
-      for (const { identity: { id, version }, release, parsed } of releases) {
+      for (const { identity: { id, version }, release, parsed, unavailable } of releases) {
+        if (!release) continue
         const mod = mods.get(id) ?? { id, repo: address, releases: [] }
         if (mod.releases.some((one) => one.version === version) ||
             mod.unavailable?.some((one) => one.version === version))
           fail('MOD_SOURCE_FORMAT', `${id}@${version} is listed twice.`)
         if (parsed.ok) {
           mods.set(id, { ...mod, releases: [...mod.releases, { ...release, manifest: parsed.manifest }] })
-        } else {
+        } else if (unavailable) {
           mods.set(id, {
             ...mod,
-            unavailable: [...(mod.unavailable ?? []), { ...release, reason: 'made for a newer game' }]
+            unavailable: [...(mod.unavailable ?? []), { ...release, reason: unavailable.reason }]
           })
         }
       }
