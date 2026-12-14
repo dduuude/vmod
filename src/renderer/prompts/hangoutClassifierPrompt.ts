@@ -44,11 +44,44 @@ export interface HangoutClassifierState {
 export function buildHangoutClassifierPrompt(
   firstName: string,
   recent: readonly ChatMessage[],
-  playerMessage: ChatMessage,
+  playerMessage: ChatMessage | null,
   replyMessages: readonly ChatMessage[],
-  state: HangoutClassifierState
+  state: HangoutClassifierState,
+  delivery?: { date: number; time: TimeSlot }
 ): StructuredRequest {
   const background = stampedStubs(recent.slice(-HANGOUT_CONTEXT_CAP), firstName, state.season)
+
+  if (delivery) return {
+    system: '',
+    user: [
+      'Read this text exchange for a concrete, later in-person plan.',
+      playerMessage
+        ? `The reader sent the message on ${formatDateBanner(state.date, state.time, state.season)}`
+        : 'The contact is replying to earlier messages. Only the reply can make a new proposal.',
+      `The reply arrives on ${formatDateBanner(delivery.date, delivery.time, state.season)}`,
+      'Read relative times from the stamp of the message that says them. An offer to meet right now in either message does not qualify.',
+      'Report a plan only if it is set for the delivery slot or later. Use this semester\'s numeric day index and half (0 = day, 1 = evening).',
+      `The sending day index is ${state.date} and its half is ${state.time}. The delivery day index is ${delivery.date} and its half is ${delivery.time}.`,
+      playerMessage
+        ? 'Set playerAsked if THE MESSAGE makes such a plan and THE REPLY accepts it. Set characterOffered if THE REPLY proposes such a plan.'
+        : 'Set playerAsked to false. Set characterOffered if THE REPLY proposes a plan strictly after this reply arrives.',
+      'A vague suggestion or an existing plan does not qualify. Read BACKGROUND for context only.',
+      'Describe a qualifying plan in a short calendar phrase naming the place, activity and everyone going.',
+      'If there is no qualifying plan, set both flags to false, description to an empty string and date and time to -1.',
+      'BACKGROUND', ...background,
+      'THE MESSAGE', ...stampedStubs(playerMessage ? [playerMessage] : [], firstName, state.season),
+      'THE REPLY', ...stampedStubs(replyMessages, firstName, state.season)
+    ].join('\n'),
+    schema: objectSchema('heldHangoutClassifier', ['playerAsked', 'characterOffered', 'description', 'date', 'time'], {
+      playerAsked: { type: 'boolean' },
+      characterOffered: { type: 'boolean' },
+      description: { type: 'string' },
+      date: { type: 'integer' },
+      time: { type: 'integer' }
+    }),
+    cacheKey: 'held-hangout-classifier',
+    thinking: 'classifiers'
+  }
 
   const user = [
     'You read one exchange from a text thread and report three things about it.',
@@ -67,7 +100,7 @@ export function buildHangoutClassifierPrompt(
     '',
     'THE MESSAGE — what the reader just sent.',
     "'''",
-    ...stampedStubs([playerMessage], firstName, state.season),
+    ...stampedStubs(playerMessage ? [playerMessage] : [], firstName, state.season),
     "'''",
     '',
     `THE REPLY — what ${firstName} is about to send back.`,

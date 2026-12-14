@@ -29,7 +29,9 @@ function installRequest(value: unknown): Extract<ModPlanRequest, { kind: 'instal
   if (!isRecord(value) || value.kind !== 'install' || !isRecord(value.mods)) {
     fail('MOD_PLAN_REQUEST', 'Expected a mod install request.')
   }
-  const mods = Object.entries(value.mods).map(([id, request]): [string, InstallRequest] => {
+  const requested = value.mods
+  const mods = Object.keys(requested).sort().map((id): [string, InstallRequest] => {
+    const request = requested[id]
     if (!isModId(id) || !isRecord(request) || !isModVersion(request.version) || typeof request.source !== 'string') {
       fail('MOD_PLAN_REQUEST', 'A mod install request has an invalid id, version or source.')
     }
@@ -311,15 +313,19 @@ export class ModInstaller {
 
   /** Refuses going back to `version` where it would leave a requirement or library export unmet. */
   checkRollback(id: string, version: string): void {
+    if (!isModId(id) || !isModVersion(version)) fail('MOD_ROLLBACK_VERSION', 'The previous mod version is unavailable.')
     if (Object.hasOwn(this.protectedMods(), id)) fail('MOD_ROLLBACK_VERSION', 'This mod cannot be rolled back.')
     const root = this.options.root()
     const before = readPending(root)
     const next = withoutPendingChange(before, id)
     const after = { ...next, current: { ...next.current, [id]: version } }
     const protectedMods = this.protectedMods()
-    const problem = changeProblem(id,
-      { ...installedSnapshot(root, before), ...protectedMods },
-      { ...installedSnapshot(root, after), ...protectedMods })
+    const previous = { ...installedSnapshot(root, before), ...protectedMods }
+    const changed = { ...installedSnapshot(root, after), ...protectedMods }
+    if (Object.hasOwn(previous, id) && previous[id].source !== changed[id]?.source) {
+      fail('MOD_ROLLBACK_VERSION', 'This version came from a different source.')
+    }
+    const problem = changeProblem(id, previous, changed)
     if (problem) fail('MOD_ROLLBACK_REQUIRED', problem)
   }
 

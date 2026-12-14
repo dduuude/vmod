@@ -78,6 +78,33 @@ beforeEach(async () => {
 })
 afterEach(() => rm(data, { recursive: true, force: true }))
 
+describe('mixed-source install plans', () => {
+  it('applies approval to the same plan in either request order', async () => {
+    const customUrl = 'https://other.example/list'
+    const appa = { source: url, version: '1.0.0' }
+    const appb = { source: customUrl, version: '1.0.0' }
+    const a = bundle('appa', '1.0.0', { requires: { lib: '*' } }).release
+    const b = bundle('appb', '1.0.0', { requires: { lib: '*' } }).release
+    const custom = listing([b, bundle('lib', '1.1.0', { library: true }).release], {
+      url: customUrl, approvedList: false
+    })
+    const approved = listing([a, bundle('lib', '1.0.0', { library: true }).release])
+    const installer = service([custom, approved])
+    const forward = await installer.plan({ kind: 'install', mods: { appa, appb } })
+    const reverse = await installer.plan({ kind: 'install', mods: { appb, appa } })
+    expect(forward.kind === 'install' && forward.changes.find(({ id }) => id === 'lib')?.source).toBe(url)
+    expect(JSON.stringify(reverse)).toBe(JSON.stringify(forward))
+
+    const missing = service([custom, listing([a])])
+    await expect(missing.plan({ kind: 'install', mods: { appa, appb } })).rejects.toMatchObject({
+      code: 'MOD_INSTALL_PLAN'
+    })
+    await expect(missing.plan({ kind: 'install', mods: { appb, appa } })).rejects.toMatchObject({
+      code: 'MOD_INSTALL_PLAN'
+    })
+  })
+})
+
 describe('install transaction', () => {
   it('records approval and progress only after unpack, with activation deferred', async () => {
     const item = bundle('hello-mod', '1.0.0', { main: true, game: '<0.0.1' })
@@ -267,6 +294,20 @@ describe('pending changes', () => {
       expect(existsSync(join(root, 'pending.json'))).toBe(true)
     }
     expect(warn).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses rollback to a recorded release from a different source', async () => {
+    const older = bundle()
+    const newer = bundle('hello-mod', '1.1.0')
+    const custom = listing([older.release], { url: 'https://other.example/list', approvedList: false })
+    await transaction([older], custom).run()
+    applyPending(root)
+    await transaction([newer]).run()
+    applyPending(root)
+
+    await expect(service().rollback('hello-mod', '1.0.0')).rejects.toMatchObject({ code: 'MOD_ROLLBACK_VERSION' })
+    expect(findInstalledMods(root).mods[0].version).toBe('1.1.0')
+    expect(readPending(root).current).toEqual({})
   })
 
   it('holds an older version through failed and safe starts, supports rollback, and cleans after a loaded start', async () => {

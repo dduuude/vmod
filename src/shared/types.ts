@@ -1,3 +1,4 @@
+import type { OpeningPlayback } from './opening'
 /** Shared on-disk schema and IPC result types. */
 
 // Type-only, so the import cycles erase: most of these modules import back from here.
@@ -17,6 +18,7 @@ import type { ModPlaythroughFields } from './mods'
 import type { PostComment } from './postComments'
 import type { GiftPreferences, GiftReaction } from './shop'
 import type {
+  NpcAdviceOutcome,
   NpcCouple,
   NpcFriendship,
   NpcRelationshipMap,
@@ -1068,6 +1070,18 @@ export type InviteKind = (typeof INVITE_KINDS)[number]
 
 /** One Bunnyboard text message. */
 export interface ChatMessage {
+  /** A held reply is still being written for this player text. */
+  awaitingReply?: true
+  /** The contact read this text in person before sending a reply. */
+  readByContact?: true
+  /** Delivered when the morning opens, after any late-night hold on this slot. */
+  afterNight?: true
+  /** Already included in a completed texting ledger. */
+  ledgered?: true
+  /** The reader's Yes to a meet-up, worded by a mod: read as soon as it is sent. */
+  accepted?: true
+  /** Sent late on the night preceding its stored slot. */
+  late?: true
   /**
    * What mods keep with this message, keyed by the mod's id. Core never reads inside a slice and
    * writes each one back as read; every value is plain JSON.
@@ -1095,8 +1109,37 @@ export interface ChatMessage {
   inviteKind?: InviteKind
 }
 
+/** The unread-by-reply part of a thread that a contact saw just before meeting the reader. */
+export interface OwedReply {
+  firstPlayerId: string
+  lastPlayerId: string
+  seenAt: { date: number; time: TimeSlot }
+}
+
 /** One Bunnyboard conversation with a contact, keyed by her charId. */
 export interface Conversation {
+  owedReply?: OwedReply
+  deferredLove?: LoveText & { taken?: true }
+  /** A held reply's later offer waits behind its plan reminder. */
+  queuedMeetup?: { date: number; time: TimeSlot; description: string; from: { date: number; time: TimeSlot } }
+  /** Pending delivery, including messages appended by mods after the reply. */
+  heldReply?: {
+    asleep?: true
+    /** The half when the contact was away from the phone. */
+    away?: TimeSlot
+    /** Legacy save data from when replies waited through a shared class. */
+    afterClass?: { date: number; time: TimeSlot; code: string }
+    /** Legacy save data from when replies waited through the sending slot. */
+    afterCommitment?: { date: number; time: TimeSlot }
+    /** A later meet-up revealed with the reply. */
+    meetup?: { date: number; time: TimeSlot; description: string }
+    until: { date: number; time: TimeSlot }
+    firstPlayerId: string
+    messageIds: string[]
+    opened?: true
+    blocked?: true
+    summary?: string
+  }
   charId: string
   /**
    * What mods keep with this conversation, keyed by the mod's id. Core never reads inside a slice and
@@ -1109,10 +1152,17 @@ export interface Conversation {
   /** Rolling recap of the texting so far — prior summary + recent messages, merged. */
   summary: string | null
   /**
-   * Her unanswered ask-out; judged at the next slot boundary if still up. `occasionId` is the
-   * occasion she asked him to, when she asked him to one, so a decline is filed against it.
+   * A meet-up awaiting the reader's answer, with an occasion on contact invitations where relevant.
+   * A reader-owned meet-up can also record a follow-up after dismissal.
    */
-  pendingHangout?: { description: string; dismissed?: boolean; occasionId?: string }
+  pendingHangout?: {
+    description: string
+    dismissed?: boolean
+    occasionId?: string
+    mine?: true
+    followedUp?: true
+    at?: { date: number; time: TimeSlot }
+  }
   /**
    * Her vent about her partner, or her question about her crush, standing its three answers
    * under her thread until he picks one; `answer` is the pick the slot's ending acts on. Gone at
@@ -1370,6 +1420,8 @@ export interface SceneSummaryMark {
 
 /** Mid-scene save/rewind snapshot — of a drained scene or a queued reply. */
 export interface SceneState {
+  /** A resumable slot opening, independent of scene bookkeeping. */
+  slotOpening?: OpeningPlayback
   /** Optional interactive training chosen before this scene was cast. */
   activity?: import('./slotActivity').SlotActivity
   /** What mods keep with this scene, under fields they declare on `ModSceneFields`. */
@@ -1535,7 +1587,19 @@ export interface SlotRumor {
 
 /** Everything the slot opening needs, produced once at the previous scene's end. */
 export interface SlotOpening {
-  /** The narration, as playback lines — the action prompt included. */
+  /** Answers banked for their first eligible opening, with the debt identity used at delivery. */
+  owedReplies?: SlotIntroResponse['owedReplies']
+  owedReplyAttempts?: Record<string, string>
+  owedMeetups?: Record<string, NonNullable<NonNullable<Conversation['heldReply']>['meetup']>>
+  /** An answer the plan's own reminder carries. */
+  foldedOwedReplies?: Record<string, string>
+  /** Love-life texts postponed by an already written reply. */
+  deferredLoveTexts?: Record<string, NonNullable<Conversation['deferredLove']>>
+  /** The written reply, including fields added by mods. */
+  reply?: Record<string, unknown>
+  /** Each playback page’s index in reply.lines; authored leading pages use zero. */
+  lineIndices?: number[]
+  /** Opening playback pages, before the landing’s own question. */
   lines: SceneLine[]
   /** The invitations the opening rolled, delivered to the phone at step 1. */
   hangouts: SlotIntroResponse['hangouts']
@@ -1615,8 +1679,25 @@ export interface SlotOpening {
 }
 
 /** A {@link SlotOpening} an ending banked: the three settles it rolled are always on it. */
+/** Inputs the next opening keeps while a late-night hold delays its narration. */
+export interface DeferredOpeningNotes {
+  newTransfers: number
+  love: {
+    argued: readonly Pick<NpcCouple, 'a' | 'b'>[]
+    outcomes: readonly NpcAdviceOutcome[]
+  }
+  /** The lovers left whose breakup texts the morning's opening writes. */
+  breakups?: readonly BreakupOwed[]
+}
+
 export type BankedOpening = SlotOpening &
-  Required<Pick<SlotOpening, 'rumorPass' | 'crushes' | 'npcRelationships'>>
+  Required<Pick<SlotOpening, 'rumorPass' | 'crushes' | 'npcRelationships'>> & {
+    /** Only boundary results are ready; a held night writes the narration when it ends. */
+    deferred?: true
+    openingNotes?: DeferredOpeningNotes
+    /** The scene ledger this opening follows; absent on older saves. */
+    ledger?: LedgerResponse | null
+  }
 
 /** The slot's texting-ledger reply, paid for mid-scene and held until the ending merges it. */
 export interface BankedTextLedger {
@@ -1650,6 +1731,19 @@ export interface BreakupOwed {
 
 /** On-disk save file — `/data/saves/{playthroughId}/{saveId}.json`. */
 export interface NativeGameSave {
+  /** The late night this save opens on, used only for its listing and thumbnail. */
+  heldNight?: { date: number; time: TimeSlot }
+  /** The chat clock whose shown messages have already contributed to unread counts. */
+  chatShownThrough?: { date: number; time: TimeSlot; night?: true }
+  /**
+   * A late-night hold's texting ledger, paid for once its row was picked: reloading the night
+   * reuses it when the night's texts are still the ones it read.
+   */
+  heldNightLedger?: BankedTextLedger
+  /** The opening inputs retained across a held night and its reloads. */
+  heldNightOpening?: DeferredOpeningNotes
+  /** The morning opening a finished night wrote, opened on load instead of being written again. */
+  morningOpening?: SlotOpening
   schemaVersion: 13
   /**
    * The playthrough this save belongs to. Derived from the containing folder
@@ -1996,6 +2090,8 @@ export const FIRST_SLOT: { date: number; time: TimeSlot } = { date: 0, time: 0 }
  * plus that playthrough's newest save alone.
  */
 export interface PlaythroughSummary {
+  /** The late night the newest save opens on. */
+  heldNight?: { date: number; time: TimeSlot }
   playthroughId: string
   /** What Load Game calls it: the player's {@link name}, or `Playthrough N` at its {@link position}. */
   label: string
@@ -2055,6 +2151,8 @@ export interface PlaythroughSummary {
 
 /** What the load grid shows of one save, read off it without shipping the save itself. */
 export interface SaveSummary {
+  /** The late night this save opens on. */
+  heldNight?: { date: number; time: TimeSlot }
   /** In-game position of the save. */
   date: number
   time: TimeSlot
@@ -2892,16 +2990,15 @@ export interface LedgerResponse {
 }
 
 /**
- * The slot-opening narration. Narration only: it carries no
- * speaker, emotion, action or bg, so nothing in it can touch the stage.
+ * The default slot opening asks for text alone; a mod may ask for dialogue in its lines.
  */
 export interface SlotIntroResponse {
-  lines: Array<{ text: string }>
+  lines: Array<string | { text: string; speaker?: string; emotion?: string }>
   /**
    * One text-message invitation per character the slot rolled in: `char` is her
    * charKey, `text` the message and `description` the plan a yes starts the scene from.
    */
-  hangouts?: Array<{ char: string; text: string; description: string }>
+  hangouts?: Array<{ char: string; text: string; description: string; [field: string]: unknown }>
   /**
    * The messages each girl the reader left for somebody else sends to end it: `char` is her
    * charKey, `texts` the run of messages in the order she sends them.
@@ -2922,6 +3019,8 @@ export interface SlotIntroResponse {
    * `texts` the run of messages in the order she sends them.
    */
   reachOuts?: Array<{ char: string; texts: string[]; [field: string]: unknown }>
+  /** Replies to the earlier texts a contact saw in person. */
+  owedReplies?: Array<{ char: string; texts: string[]; [field: string]: unknown }>
   /**
    * The messages the graduate back for Homecoming sends to tell the reader she is in town:
    * `char` is her charKey, `texts` the run of messages in the order she sends them.
