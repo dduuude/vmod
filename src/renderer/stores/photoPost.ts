@@ -148,9 +148,12 @@ export async function prepareScenePostPhoto(
   if (people.length !== companions.length) return null
   const pictured = sceneShot.people.some(person => person.key === poster.charId) ? [poster, ...people] : people
   const scene = scenePhotoText(sceneShot, pictured)
-  if (sceneShot.people.some(({ key, description }) =>
-    describedPhotoTier(description, genderOf(pictured.find(person => person.charId === key))) === 'explicit'
-  )) return null
+  // Each action is held to the feed's limit too: an SDXL half draws its own action, which the
+  // shared words below may not carry.
+  if (sceneShot.people.some(({ key, description }) => {
+    const tier = describedPhotoTier(description, genderOf(pictured.find(person => person.charId === key)))
+    return tier === 'explicit' || (tier === 'suggestive' && !SWIMWEAR.test(description))
+  })) return null
   // The reader is no character, so the people already read stand in for the keys.
   const shot = settlePostPhoto(scene, poster.charId, people)
   if (!shot || (shot.tier !== 'everyday' && !SWIMWEAR.test(scene))) return null

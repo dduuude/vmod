@@ -33,7 +33,7 @@ import { clearEarlyPhotos, sendPhoto, startDmPhoto } from '../stores/photoTurn'
 import { feedCompanionsFor, withFeedPicturesRequest } from '../stores/photoGroup'
 import { requestScenePhoto, sceneFilings } from '../stores/photoScene'
 import { requestAftermathPhoto, resumeAftermathPhotos } from '../stores/photoAftermath'
-import { character, currentRun, gameFacts, modOptionOn, runStale } from '@vx/modkit/renderer'
+import { character, currentRun, gameFacts, modOptionOn, runStale, subscribeClock } from '@vx/modkit/renderer'
 import { postPhoto } from '../stores/photoRecords'
 import { registerTermFiles } from '@vx/modkit/shared'
 import { ownsPostComments, registerHooks } from '@vx/modkit/renderer'
@@ -54,6 +54,9 @@ startPhotoConfiguration()
  * Photo Feature, plugged into the game through its hooks. Everything it adds to the game's own
  * files is here; the game only asks. The mods store skips it while it is off.
  */
+/** Whether a held aftermath is asked for again whenever the clock moves, as a held night's morning does. */
+let followingClock = false
+
 registerHooks(PHOTO_FEATURE_ID, {
   readerPictureAction: PhotoPlayerLookAction,
   // A picture opened at full size, over the phone.
@@ -177,6 +180,10 @@ registerHooks(PHOTO_FEATURE_ID, {
 
   // A picture whose render outlived the save that asked for it: found on disk, or given up on.
   gameEntered: () => {
+    if (!followingClock) {
+      followingClock = true
+      subscribeClock(resumeAftermathPhotos)
+    }
     cancelPhotoRedraws()
     const pid = gameFacts().playthroughId
     if (pid) void photoInvoke('sweep', [pid])
