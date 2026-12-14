@@ -60,10 +60,18 @@ export function modUpdates(
 ) {
   return installed.flatMap((mod) => {
     if (mod.origin !== 'installed' || mod.library || (pending && (Object.hasOwn(pending.current, mod.id) || pending.remove.includes(mod.id)))) return []
-    const newer = listedReleases(mod.id, results, allowMain)
+    const ownSource = results.filter((result) => result.ok && result.data.url === mod.listedSource)
+    const newer = listedReleases(mod.id, ownSource, allowMain)
       .filter(({ release }) => compareModVersions(release.version, mod.version) > 0)
     const offer = newer.find((item) => !item.problem)
-    const unavailable = newer.find((item) => item.problem && (!offer || compareModVersions(item.release.version, offer.release.version) > 0))
+    const unknown: { version: string; problem: ModReleaseProblem }[] = ownSource.flatMap((result) =>
+      result.ok ? result.data.source.mods.find(({ id }) => id === mod.id)?.unavailable ?? [] : []
+    ).map(({ version, reason }) => ({ version, problem: { message: reason } }))
+    const unavailable = [
+      ...newer.flatMap(({ release, problem }) => problem ? [{ version: release.version, problem }] : []),
+      ...unknown
+    ].filter(({ version }) => compareModVersions(version, offer?.release.version ?? mod.version) > 0)
+      .sort((a, b) => compareModVersions(b.version, a.version))[0]
     return offer || unavailable ? [{ mod, offer, unavailable }] : []
   }).sort((a, b) => Number(b.mod.status === 'needs-update') - Number(a.mod.status === 'needs-update'))
 }

@@ -50,6 +50,7 @@ export function installedModInfo(
     const { id, version } = row
     const session = table.mods.find((item) => item.id === id && !item.dev && !isBuiltInRow(item))
     const record = Object.hasOwn(records, id) ? records[id][version] : undefined
+    const listedSource = sources.find((result) => result.ok && result.data.url === record?.source)
     const withdrawn = approved?.ok
       ? approved.data.source.mods.find((item) => item.id === id)?.withdrawn?.find((item) => item.version === version)?.reason
       : undefined
@@ -58,6 +59,7 @@ export function installedModInfo(
       otherVersions = readdirSync(modPath(root, id), { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && isModVersion(entry.name) && entry.name !== version)
         .map((entry) => entry.name)
+        .filter((other) => records[id]?.[other]?.source === record?.source)
         .filter((other) => readModText(modPath(root, id, other, INACTIVE_RELEASE)) === undefined)
         .sort((a, b) => compareModVersions(b, a))
     } catch {
@@ -66,6 +68,7 @@ export function installedModInfo(
     installed.push({
       id, version, name: session?.def?.name ?? id, approved: record?.approved === true,
       source: typeof record?.source === 'string' ? redactUrl(record.source) : undefined,
+      listedSource: listedSource?.ok ? listedSource.data.url : undefined,
       origin: 'installed', status: session?.status ?? 'refused', otherVersions, withdrawn,
       library: session?.def?.library, requires: session?.def?.requires ?? []
     })

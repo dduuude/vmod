@@ -56,7 +56,10 @@ export interface InstalledModInfo {
   readonly id: string
   readonly version: string
   readonly name: string
+  /** Redacted address for display. */
   readonly source?: string
+  /** Exact update source when it is present in the listings the window already has. */
+  readonly listedSource?: string
   readonly approved: boolean
   readonly origin: 'built-in' | 'developer' | 'installed'
   readonly status: import('./modSession').ModStatus

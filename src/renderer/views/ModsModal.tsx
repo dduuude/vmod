@@ -296,7 +296,7 @@ export function ModsModal({ theme, onClose, inGame = false, warn }: ModsModalPro
                     )}
                     {libraries.length > 0 && <span className="vu-mods-row-line">Uses {libraries.map(panel.nameOf).join(', ')}</span>}
                     {install?.withdrawn && <span className="vu-mods-row-line" data-kind="needs">Withdrawn · {install.withdrawn}</span>}
-                    {unavailable?.problem && <ModVersionUnavailable version={unavailable.release.version} problem={unavailable.problem} />}
+                    {unavailable?.problem && <ModVersionUnavailable version={unavailable.version} problem={unavailable.problem} />}
                     {dataNotes[mod.id] && <span className="vu-mods-row-line">{dataNotes[mod.id]}</span>}
                   </button>
                   <span className="vu-mods-standing" data-kind={standing.kind}>

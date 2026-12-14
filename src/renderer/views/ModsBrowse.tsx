@@ -41,14 +41,19 @@ export function ModsBrowse({
   const current = install?.origin === 'installed' ? install.version : undefined
   const pending = selected && panel.parts.some((part) => part.id === selected.id)
   const pageKey = source && selected ? source.url + ' ' + selected.id : ''
-  const newerRefusal = picked && choices.find((item) =>
-    item.problem && compareModVersions(item.release.version, picked.release.version) > 0)
+  const newerRefusal = picked && [
+    ...choices.flatMap(({ release, problem }) => problem ? [{ version: release.version, problem }] : []),
+    ...(selected?.unavailable ?? []).map(({ version, reason }) => ({ version, problem: { message: reason } }))
+  ].filter(({ version }) => compareModVersions(version, picked.release.version) > 0)
+    .sort((a, b) => compareModVersions(b.version, a.version))[0]
   const isCurrent = Boolean(current && picked?.release.version === current)
   // A release still on disk is gone back to, not downloaded again.
   const onDisk = Boolean(current && picked && install?.otherVersions.includes(picked.release.version))
   const refusal = install?.origin === 'built-in' ? 'Part of this build.'
     : install?.origin === 'developer' ? 'This mod is loaded from a developer folder.'
-      : undefined
+      : current && !isCurrent && install?.listedSource !== source?.url
+        ? 'This mod can only be updated from its installed source.'
+        : undefined
   const waiting = !active || panel.checking
 
   function pick(source: FetchedModSource, mod: SourceMod): void {
@@ -85,7 +90,8 @@ export function ModsBrowse({
                     const installed = panel.installed.find((row) => row.id === mod.id)
                     const sticker = installed?.origin === 'built-in' ? 'Part of this build'
                       : installed?.origin === 'developer' ? 'Developer folder'
-                        : latest.problem ? 'Unavailable'
+                        : latest.problem || (installed && installed.listedSource !== source.url)
+                          ? 'Unavailable'
                           : installed?.version === latest.release.version ? 'Installed'
                             : installed ? 'Update' : null
                     const manifest = latest.release.manifest
@@ -129,7 +135,7 @@ export function ModsBrowse({
                   <h3 className="vu-mods-detail-name">{picked.release.manifest.name}</h3>
                   <p className="vu-mods-about">by {picked.release.manifest.author} · {picked.release.version}</p>
                   {!isReviewedSource(source) && <p className="vu-mods-about">{source.source.name} · not reviewed</p>}
-                  {newerRefusal?.problem && <ModVersionUnavailable version={newerRefusal.release.version} problem={newerRefusal.problem} />}
+                  {newerRefusal?.problem && <ModVersionUnavailable version={newerRefusal.version} problem={newerRefusal.problem} />}
                 </div>
                 <div className="vu-mods-store-action">
                   {pending ? <ModAction disabled={Boolean(panel.busy)} onClick={() => panel.undo(selected.id)}>Undo</ModAction>
