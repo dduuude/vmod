@@ -691,7 +691,9 @@ export async function generateGroupPhoto(
   if (await photoPpmState() !== 'installed' || pictured.length !== 2) {
     if (!shot && config.settings.engine === 'anima') {
       return generatePhoto(playthroughId, character, tier, photoPrompt, file, options,
-        { seed, orientation: overrides.orientation ?? 'wide' }, config)
+        { seed, orientation: overrides.orientation ?? 'wide',
+          ...(overrides.prompts && overrides.engine !== 'anima' ? { prompts: { positive: overrides.prompts.positive, negative: overrides.prompts.negative } } : {}) },
+        config)
     }
     throw appError(
       'PHOTO_WIDE_NEEDS_PPM',

@@ -167,7 +167,8 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
       return
     }
     const file = named.data
-    if (runStale(run) || !canSendPhotos() || !onTime()) {
+    // Explicit photos switched off while the name was reserved stops an explicit one here.
+    if (runStale(run) || !canSendPhotos() || !onTime() || (picked.tier === 'explicit' && noExplicitPhotos())) {
       void photoInvoke('drop', [playthroughId, sender.charId, file])
         .catch(error => console.warn('[photo] could not drop an unsent aftermath photo:', error))
       return
