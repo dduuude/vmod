@@ -89,6 +89,13 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
   if (timing === 'late') return
   slots.add(slot)
   requested.set(run, slots)
+  // A clock moved back short of the slot while the call was out, as a held night's landing can,
+  // puts the scene back to wait for it instead of losing it.
+  const backToWaiting = (): void => {
+    if (aftermathTiming(before, photoGame()) !== 'early') return
+    slots.delete(slot)
+    held.set(slot, { before, ledger, closingCast } as SlotSettled)
+  }
 
   const stay = stayOf(ledger, closingCast)
   const game = photoGame()
@@ -117,9 +124,10 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
         stay, time === 1
       )]))
     }
-    if (!onTime()) return
+    if (!onTime()) return backToWaiting()
     const answer = await photoInvoke('aftermathPhoto', [call])
-    if (!answer.ok || runStale(run) || !canSendPhotos() || !onTime()) return
+    if (!answer.ok || runStale(run) || !canSendPhotos()) return
+    if (!onTime()) return backToWaiting()
     // What was allowed may have narrowed while the model answered.
     const picked = checkAftermathPhoto(answer.data, {
       ...call,
@@ -171,6 +179,7 @@ export function requestAftermathPhoto({ before, ledger, closingCast }: SlotSettl
     if (runStale(run) || !canSendPhotos() || !onTime() || (picked.tier === 'explicit' && noExplicitPhotos())) {
       void photoInvoke('drop', [playthroughId, sender.charId, file])
         .catch(error => console.warn('[photo] could not drop an unsent aftermath photo:', error))
+      if (!runStale(run) && canSendPhotos()) backToWaiting()
       return
     }
     // Her texts go out now and the picture loads in place under them, as her other photos do.

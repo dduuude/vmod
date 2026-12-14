@@ -54,8 +54,9 @@ startPhotoConfiguration()
  * Photo Feature, plugged into the game through its hooks. Everything it adds to the game's own
  * files is here; the game only asks. The mods store skips it while it is off.
  */
-/** Whether a held aftermath is asked for again whenever the clock moves, as a held night's morning does. */
-let followingClock = false
+// A held aftermath is asked for again whenever the clock moves, as a held night's morning does,
+// whether Photo was on when the game was entered or switched on later.
+subscribeClock(resumeAftermathPhotos)
 
 registerHooks(PHOTO_FEATURE_ID, {
   readerPictureAction: PhotoPlayerLookAction,
@@ -180,10 +181,6 @@ registerHooks(PHOTO_FEATURE_ID, {
 
   // A picture whose render outlived the save that asked for it: found on disk, or given up on.
   gameEntered: () => {
-    if (!followingClock) {
-      followingClock = true
-      subscribeClock(resumeAftermathPhotos)
-    }
     cancelPhotoRedraws()
     const pid = gameFacts().playthroughId
     if (pid) void photoInvoke('sweep', [pid])

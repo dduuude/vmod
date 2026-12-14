@@ -86,7 +86,18 @@ async function reservePostPhotoName(charId: string): Promise<string | null> {
 }
 
 /** What a picture of two may show past everyday clothes. */
-const SWIMWEAR = /\b(swim\w*|bikini\w*)/i
+const SWIMWEAR = /\b(swim\w*|bikini\w*)/gi
+
+/**
+ * Whether words stay within a feed picture of others: everyday clothes, or swimwear and nothing
+ * else past them. Swimwear named beside something more revealing does not excuse it.
+ */
+function withinFeedLimit(text: string, gender: ReturnType<typeof genderOf>): boolean {
+  const tier = describedPhotoTier(text, gender)
+  if (tier === 'everyday') return true
+  if (tier === 'explicit' || !text.match(SWIMWEAR)) return false
+  return describedPhotoTier(text.replace(SWIMWEAR, ''), gender) === 'everyday'
+}
 
 /** A picture a post has settled on and reserved a name for, waiting on the post it belongs to. */
 export interface PreparedPostPhoto {
@@ -125,8 +136,7 @@ export async function preparePostPhoto(
     const [own, ...others] = photoPersonLabels(people)
     const rest = withoutPersonParts(shot.scene, own, others)
     const friends = people.slice(1).map(genderOf)
-    const theirs = friends.map(gender => describedPhotoTier(rest, gender))
-    if (theirs.some(tier => tier === 'explicit' || (tier === 'suggestive' && !SWIMWEAR.test(rest)))) {
+    if (friends.some(gender => !withinFeedLimit(rest, gender))) {
       console.log('[photo] a picture showing a friend past everyday clothes goes up as words')
       return null
     }
@@ -150,13 +160,12 @@ export async function prepareScenePostPhoto(
   const scene = scenePhotoText(sceneShot, pictured)
   // Each action is held to the feed's limit too: an SDXL half draws its own action, which the
   // shared words below may not carry.
-  if (sceneShot.people.some(({ key, description }) => {
-    const tier = describedPhotoTier(description, genderOf(pictured.find(person => person.charId === key)))
-    return tier === 'explicit' || (tier === 'suggestive' && !SWIMWEAR.test(description))
-  })) return null
+  if (sceneShot.people.some(({ key, description }) =>
+    !withinFeedLimit(description, genderOf(pictured.find(person => person.charId === key)))
+  )) return null
   // The reader is no character, so the people already read stand in for the keys.
   const shot = settlePostPhoto(scene, poster.charId, people)
-  if (!shot || (shot.tier !== 'everyday' && !SWIMWEAR.test(scene))) return null
+  if (!shot || (shot.tier !== 'everyday' && !withinFeedLimit(scene, genderOf(poster)))) return null
   const file = await reservePostPhotoName(poster.charId)
   return file ? { shot, file, companions, sceneShot } : null
 }

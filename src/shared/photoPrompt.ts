@@ -933,14 +933,22 @@ export interface DuoPhotoPrompts {
 
 /**
  * Words for the two of them meeting face to face. Each keeps to their own half of a picture of
- * two, so a hug or a hand across holds, but a kiss drew her lips onto him.
+ * two, so a hug or a hand across holds, but faces brought together bled into each other. A kiss
+ * she blows at the camera touches nobody.
  */
+const FACE_WORDS = '(?:(?<!blowing a |blows a )kiss\\w*|cheek to cheek|nuzzl\\w*|nose to nose|face to face|' +
+  '(?:cheeks?|foreheads?|heads?|faces?) (?:pressed |resting |leaning )?(?:together|touching|against|to (?:his|hers?|theirs?|each other)\\b)|' +
+  '(?:rests?|resting|lays?|laying|leans?|leaning) (?:her|his|their) (?:head|cheek) on)'
+
+/** A clause with the two faces together, up to where it ends. */
 const TOUCHING = new RegExp(
-  // A kiss she blows at the camera touches nobody, and goes to her half as a gesture.
-  '\\s*,?\\s*\\b(?:(?<!blowing a |blows a )kiss\\w*|cheek to cheek)' +
+  `\\s*,?\\s*\\b${FACE_WORDS}` +
     `[^,.;]*?(?=\\s+and\\s|${PHOTO_CLAUSE_END})`,
   'gi'
 )
+
+/** One person's action that brings the two faces together, which two halves cannot draw apart. */
+const FACE_CONTACT = new RegExp(`\\b${FACE_WORDS}`, 'i')
 
 /** Kept off every picture of two: their faces meeting, or one lying on the other across the middle. */
 const APART_NEGATIVE = ['kiss', 'cheek-to-cheek', 'face-to-face', 'heads_together', 'lying_on_person']
@@ -1689,7 +1697,8 @@ export function buildDuoPhotoPrompt(
   const shared = [...framing.tags]
   const faces = duoExpressions(photoRuleText(text))
   const half = (person: Character, index: 0 | 1, face: readonly string[], hand: readonly string[]) => {
-    const own = individual?.[index]
+    // An action that brings their faces together is left out, and the half draws the shared words.
+    const own = individual?.[index] && !FACE_CONTACT.test(individual[index]) ? individual[index] : undefined
     if (!own) return duoHalf(person, tier, scene, framing.framing, posture, [...face, ...shared, ...hand])
     const ownPose = photoPose(own, tier, genderOf(person)).tags
     const ownPosture = ownPose.filter(tag => DUO_POSTURE.has(tag))
