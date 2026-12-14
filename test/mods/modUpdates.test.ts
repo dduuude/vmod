@@ -1,6 +1,10 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { MOD_CHECK_INTERVAL, modCheckDue, modUpdates, pendingChangeParts } from '@shared/modUpdates'
 import type { InstalledModInfo, ModSourceResult } from '@shared/modInstall'
+import { installedModInfo, ModUpdateCheck } from '../../src/main/mods/updateStatus'
 import { sourceList, sourceRelease } from './sourceFixtures'
 
 const address = 'https://example.com/mods'
@@ -30,6 +34,42 @@ describe('mod update choices', () => {
     expect(updates.map((item) => [item.mod.id, item.offer?.release.version])).toEqual([['two', '1.1.0'], ['one', '1.2.0']])
     expect(updates[1].unavailable?.version).toBe('1.3.0')
     expect(updates[1].unavailable?.problem?.missing).toEqual(['absent-hook'])
+  })
+
+  it('offers updates from the approved list after it moves and ignores the old cached address', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'vu-mod-updates-'))
+    try {
+      const old = 'https://old.example/list'
+      const current = sourceRelease('one', '1.0.0')
+      const folder = join(root, 'one', current.version)
+      await mkdir(folder, { recursive: true })
+      await writeFile(join(folder, 'vxmod.json'), JSON.stringify(current.manifest))
+      await writeFile(join(root, 'installed.json'), JSON.stringify({
+        schemaVersion: 1, mods: { one: { '1.0.0': { source: old, approved: true } } }
+      }))
+      const stale = new ModUpdateCheck(() => root, () => old)
+      await stale.run(true, async () => ({
+        count: 0,
+        sources: [{ ok: true, data: {
+          url: old, approvedList: true, kind: 'list', source: sourceList(current)
+        } }]
+      }))
+
+      const check = new ModUpdateCheck(() => root, () => address)
+      const refreshed = await check.run(false, async () => ({ sources, count: 1 }))
+      const customAtOldAddress: ModSourceResult = { ok: true, data: {
+        url: old, approvedList: false, kind: 'list', source: sourceList(sourceRelease('one', '2.0.0'))
+      } }
+      const results = [customAtOldAddress, ...refreshed.sources]
+      const rows = installedModInfo(root, [], {
+        mods: [], order: [], safeStart: null, loaderError: null, coreVersion: '0.1.0'
+      }, results)
+      expect(modUpdates(rows, results, null, false)[0]?.offer).toMatchObject({
+        source: { url: address }, release: { version: '1.2.0' }
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it('waits one day unless the saved check is missing or ahead of the clock', () => {

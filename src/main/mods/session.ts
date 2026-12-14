@@ -45,7 +45,7 @@ const installer = new ModInstaller({
   allowUnreviewedMain: () => loaderSettings().allowUnreviewedMain,
   readSources: readModSources
 })
-const modCheck = new ModUpdateCheck(getModsDirPath)
+const modCheck = new ModUpdateCheck(getModsDirPath, () => modSourceReader.approvedAddress())
 let bootConfirmed = false
 let pendingReplayFailed = false
 
