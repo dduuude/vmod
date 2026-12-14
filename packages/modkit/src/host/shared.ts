@@ -19,7 +19,7 @@ export {
   hookNameKind
 } from '../shared/manifest'
 export type { Manifest, ParsedManifest, HookNameKind } from '../shared/manifest'
-export { SOURCE_SCHEMA, MAX_SOURCE_SCREENSHOTS, newerReleaseIdentity, parseSource } from '../shared/source'
+export { SOURCE_SCHEMA, MAX_SOURCE_SCREENSHOTS, unavailableManifest, parseSource } from '../shared/source'
 export type {
   SourceApproval,
   SourceRelease,
@@ -29,7 +29,7 @@ export type {
   ModSource,
   ParsedSource
 } from '../shared/source'
-export { resolveInstall, resolveRemoval } from '../shared/install'
+export { resolveInstall, resolveRemoval, sameInstallSource } from '../shared/install'
 export type {
   InstalledMod,
   InstallSource,
