@@ -943,7 +943,7 @@ const TOUCHING = new RegExp(
 )
 
 /** Kept off every picture of two: their faces meeting, or one lying on the other across the middle. */
-const APART_NEGATIVE = ['kiss', 'lying_on_person']
+const APART_NEGATIVE = ['kiss', 'cheek-to-cheek', 'face-to-face', 'heads_together', 'lying_on_person']
 
 /** The sentence without the two of them kissing or cheek to cheek. */
 export function withoutTouching(scene: string): string {
@@ -1662,9 +1662,9 @@ export function buildDuoPhotoPrompt(
     sender,
     senderAsHer(sender, friendAsFriend(friend, photoPrompt.trim(), sender))
   )
-  // Two who pose apart are kept from touching; an aftermath pair lies together as said.
+  // Each half draws one face, so two faces brought together bleed into each other: no kiss or cheek to cheek.
   const plain = shopNotDrink(drinkNotLiquid(plainColours(named)))
-  const scene = close ? plain : withoutTouching(plain)
+  const scene = withoutTouching(plain)
   const text = photoRuleText(scene)
   const bare = tier === 'explicit'
 
@@ -1745,7 +1745,7 @@ export function buildDuoPhotoPrompt(
         )),
     ...SPILL_NEGATIVE.filter(([, said]) => !said.test(text)).map(([tag]) => tag),
     ...phoneNegative,
-    ...(close ? [] : APART_NEGATIVE),
+    ...APART_NEGATIVE,
     ...(mirror || saysAny(text, ['camera']) ? [] : ['camera']),
     ...new Set(
       [sender, friend]

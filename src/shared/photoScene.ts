@@ -168,7 +168,7 @@ export const ANIMA_PLACES = 'For two or more people, give each a position. Peopl
 export const PAIR_LINES = [
   'For two people, set position to left for one and right for the other.',
   'Put the two of them side by side, never one in front of, behind, on top of or under the other.',
-  'They can touch however the moment calls for, as long as each stays on their own side of the picture and their faces never meet.',
+  'They can touch however the moment calls for, as long as each stays on their own side of the picture with a clear gap between their heads.',
   'Never have anything passed or shared between them.'
 ].join('\n')
 

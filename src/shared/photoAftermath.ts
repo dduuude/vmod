@@ -146,7 +146,7 @@ function peopleLines(anima: boolean, explicit: boolean): string[] {
   ] : [
     'In people, give the sender, and for "together" the reader too, with one action each: a sentence that starts with She or He and says only what that person is seen doing. Set frame to upper body, waist up or full body.',
     'Put the two of them side by side, never one in front of, behind, on top of or under the other.',
-    'They can touch however the moment calls for, as long as each stays on their own side of the picture and their faces never meet.',
+    'They can touch however the moment calls for, as long as each stays on their own side of the picture with a clear gap between their heads.',
     ...(explicit ? ['With explicit photos, it can be a moment of them touching each other sexually, as long as they stay side by side, each on their own side of the picture.'] : [])
   ]
 }
