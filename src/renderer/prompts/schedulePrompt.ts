@@ -15,7 +15,7 @@ import type {
   Season,
   TimeSlot
 } from '@shared/types'
-import { stampedStubs } from './textingPrompt'
+import { messageStub, stampedStubs } from './textingPrompt'
 
 /**
  * The scheduling question — what the reader has now agreed to do later — and the two
@@ -48,6 +48,8 @@ export interface SlotDuty {
 
 /** Everything the `PLANS` half of the ledger request reads. */
 export interface SchedulePromptInput {
+  /** The late-night hold following this evening, before the next morning opens. */
+  lateNight?: true
   /** The slot being read — what "tonight" is measured against. */
   date: number
   time: TimeSlot
@@ -58,6 +60,10 @@ export interface SchedulePromptInput {
     charKey: string
     firstName: string
     messages: readonly ChatMessage[]
+    /** The reader's earlier texts the first message answers, shown but already counted. */
+    context?: readonly ChatMessage[]
+    /** The reply already written to these texts, which the reader sees at a later landing. */
+    heldReplies?: readonly ChatMessage[]
   }>
   /** The on-campus roster, keyed by charId — the keys `chars` may name. */
   characters: Record<string, Character>
@@ -236,7 +242,9 @@ export function scheduleBlocks(input: SchedulePromptInput, wantPlans: boolean): 
   const now = [
     // What "tomorrow" in a transcript is measured against; the scene never says what day it is.
     'NOW',
-    `The part of the day you are reading has just ended. It was ${formatDateBanner(input.date, input.time, input.season)}`
+    input.lateNight
+      ? `It is late on ${formatDatePart(input.date, input.season)} night. The next part of the day is tomorrow morning.`
+      : `The part of the day you are reading has just ended. It was ${formatDateBanner(input.date, input.time, input.season)}`
   ]
   if (!wantPlans) return now
 
@@ -289,11 +297,21 @@ function scheduleRosterLines(characters: Record<string, Character>): string[] {
 /** The messages sent this slot, one block per character. */
 function threadBlocks(input: SchedulePromptInput): string[] {
   const lines: string[] = []
-  for (const { firstName, messages } of input.threads) {
+  for (const { firstName, messages, context, heldReplies } of input.threads) {
     if (messages.length === 0) continue
     // Blank line between blocks only; the first sits flush against the caller's header.
     if (lines.length > 0) lines.push('')
-    lines.push(`— texts with ${firstName} —`, ...stampedStubs(messages, firstName, input.season))
+    lines.push(`— texts with ${firstName} —`)
+    // A held reply's question, sent before this part of the day: read it, but count only what follows.
+    if (context && context.length > 0) {
+      lines.push('(earlier, already counted — context only)', ...stampedStubs(context, firstName, input.season), '(this part of the day)')
+    }
+    lines.push(...stampedStubs(messages, firstName, input.season))
+    // An idle contact's answer, written now and read by the reader later: it counts with this part of the day.
+    if (heldReplies && heldReplies.length > 0) {
+      lines.push(`(${firstName} answers these later, once free — the reply, which counts now)`,
+        ...heldReplies.map(message => messageStub(message, firstName)))
+    }
   }
   return lines
 }

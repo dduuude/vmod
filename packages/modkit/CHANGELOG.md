@@ -24,6 +24,13 @@
 - Host shared parses strict `vxsource.json` lists and plans greedy installs and removals with
   the loader's dependency ordering. Main reads bounded list/repo sources and owns `modSources`;
   fetching does not confer approval on custom sources. No screen or install IPC is added.
+- Mods can hold a landing through a late night, stage an opening, extend Relax, and veto a DM meet-up check.
+  A held night's end calls `slotSettled` with `lateNight`, and `clock()` reads that evening while it holds.
+  `useConversation` shows a thread as the phone does; `conversation` and `subscribeConversation` keep every message.
+- Mods can open texting during commitments and mark contacts idle, with saved delayed replies and their texting ledger context.
+- Mods can opt into phone receipts, presence wording and lights, a Chats header, meet-up confirmation and custom acceptance text, and quiet thread notes.
+  `readerCommitment` reads the reader's class, shift or plan in a slot, `readerBooked` books him so no unprompted invitation comes,
+  and `hangoutCheck` names the slot a meet-up is for.
 
 - Optional `ModDef.game` declares supported Venus University versions. Manifest `game`
   ranges now propagate to mod-menu metadata; undeclared or out-of-range support is

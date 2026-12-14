@@ -7,18 +7,19 @@ export interface SlotIntroAsked {
   posters: ReadonlySet<string>
   leavers: ReadonlySet<string>
   reachOuts: ReadonlySet<string>
+  owedReplies?: ReadonlySet<string>
+  foldedOwed?: ReadonlySet<string>
   visitors: ReadonlySet<string>
 }
 
-/** The slot opening's reply with every list kept to the girls it was asked for, one entry each. */
+/** The opening's phone and feed deliveries, kept to the girls asked for, one entry each. */
 export interface SlotIntroReply {
-  /** The narration, trimmed, blanks dropped. */
-  lines: string[]
   hangouts: NonNullable<SlotIntroResponse['hangouts']>
   breakups: NonNullable<SlotIntroResponse['breakups']>
   posts: NonNullable<SlotIntroResponse['posts']>
   springBreakTexts: NonNullable<SlotIntroResponse['springBreakTexts']>
   reachOuts: NonNullable<SlotIntroResponse['reachOuts']>
+  owedReplies?: NonNullable<SlotIntroResponse['owedReplies']>
   homecomingTexts: NonNullable<SlotIntroResponse['homecomingTexts']>
 }
 
@@ -97,20 +98,11 @@ export function sanitizeSlotIntro(data: unknown, asked: SlotIntroAsked): SlotInt
   const reply = isFields(data) ? data : {}
   if (!isFields(data)) console.warn('[slot] the reply is not an object — treating it as empty.')
 
-  if (reply.lines !== undefined && !Array.isArray(reply.lines)) {
-    console.warn('[slot] "lines" is not a list — the opening plays without narration.')
-  }
-  const lines = (Array.isArray(reply.lines) ? reply.lines : []).flatMap((line) => {
-    const text = isFields(line) ? textOf(line.text) : null
-    return text ? [text] : []
-  })
-
   return {
-    lines,
     hangouts: entriesOf(reply.hangouts, 'hangouts', asked.askers, (entry, char) => {
       const text = textOf(entry.text)
       const description = textOf(entry.description)
-      return text && description ? { char, text, description } : null
+      return text && description ? { ...(asked.foldedOwed?.has(char) ? entry : {}), char, text, description } : null
     }),
     breakups: entriesOf(reply.breakups, 'breakups', asked.breakups, runOf),
     // A post and a reach-out keep whatever else their entry carries: the fields mods ask for
@@ -124,6 +116,10 @@ export function sanitizeSlotIntro(data: unknown, asked: SlotIntroAsked): SlotInt
       const run = runOf(entry, char)
       return run ? { ...entry, ...run } : null
     }),
+    ...(asked.owedReplies ? { owedReplies: entriesOf(reply.owedReplies, 'owedReplies', asked.owedReplies, (entry, char) => {
+      const run = runOf(entry, char)
+      return run ? { ...entry, ...run } : null
+    }) } : {}),
     homecomingTexts: entriesOf(reply.homecomingTexts, 'homecomingTexts', asked.visitors, runOf)
   }
 }
