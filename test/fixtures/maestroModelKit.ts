@@ -17,5 +17,7 @@ vi.mock('@vx/modkit/renderer', async () => ({
   ...await import('../../src/renderer/views/motion'),
   ...Object.fromEntries(Object.entries(await import('../../src/renderer/stores/modsStore'))
     .filter(([name]) => ['modIsOn', 'useModOn', 'useModOption', 'modOptionOn'].includes(name))),
-  ...await (await import('./kitScene')).kitScene()
+  ...await (await import('./kitScene')).kitScene(),
+  // Photo follows the clock from load; these tests never move it.
+  subscribeClock: () => () => {}
 }))

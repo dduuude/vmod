@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { sniffImageFile, writeAtomicBytes, writeAtomicJson } from '@vx/modkit/main'
 import { appError, imageTypeOf } from '@vx/modkit/shared'
 import {
@@ -12,6 +12,27 @@ import { recoverPhotoSwap, replacePhotoPair } from './photoSwap'
 const writeError = { code: 'PHOTO_WRITE_FAILED', message: 'Could not save the portrait.' }
 const writes = new Map<string, Promise<unknown>>()
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+/**
+ * Makes the reader's folder only beneath a playthrough folder that still exists, two levels above
+ * the mod data it sits in, so a write that finishes after the playthrough was deleted cannot
+ * make it again.
+ */
+async function makePlayerFolder(folder: string): Promise<void> {
+  const playthrough = join(dirname(folder), '..', '..')
+  let at = playthrough
+  for (const part of relative(playthrough, folder).split(sep)) {
+    at = join(at, part)
+    try {
+      await mkdir(at)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'EEXIST') continue
+      if (code === 'ENOENT') throw appError('MOD_DATA_NO_PLAYTHROUGH', 'That playthrough is not here.')
+      throw error
+    }
+  }
+}
 
 /** Makes reads, copies and swaps see a whole portrait pair. */
 async function withFolder<T>(folder: string, work: () => Promise<T>): Promise<T> {
@@ -57,7 +78,7 @@ export async function savePlayerLook(pid: string, value: unknown): Promise<void>
   if (!look) throw appError('PHOTO_LOOK_INVALID', 'Enter clothing and appearance tags for your portrait.')
   const folder = playerFolder(pid)
   await withFolder(folder, async () => {
-    await mkdir(folder, { recursive: true })
+    await makePlayerFolder(folder)
     await writeAtomicJson(join(folder, 'look.json'), look, writeError)
   })
 }
@@ -95,7 +116,7 @@ async function writePortraitPair(
     throw appError('PHOTO_FILE_INVALID', 'The portrait must be a PNG or WebP.')
   }
   signal.throwIfAborted()
-  await mkdir(folder, { recursive: true })
+  await makePlayerFolder(folder)
   const stem = `photo_${Date.now()}_${randomUUID().slice(0, 8)}`
   const temporary = `${stem}.${mime === 'image/webp' ? 'webp' : 'png'}`
   const path = join(folder, temporary)
