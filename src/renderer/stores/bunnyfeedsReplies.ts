@@ -30,23 +30,73 @@ import { commentData } from './bunnyfeedsData'
 
 /** Bunnyfeeds' side of a post's replies: who may write them, and how they are filed. */
 
-/** The crowd each of the slot's posters was told to draw, rolled before her post was written. */
-const plannedCrowds = new Map<string, { words: number; picture: number }>()
+type CrowdPlan = { words: number; picture: number }
+
+/**
+ * The crowd each girl's posts waiting to be filed were told to draw. A girl asked for again while
+ * one is waiting is told the same crowd, so either post may file first. `slot` is the opening's
+ * claim on it, and `late` holds, for each post asked for outside an opening, the opening it was
+ * asked after.
+ */
+const plannedCrowds = new Map<string, { plan: CrowdPlan; slot: boolean; late: number[] }>()
+let openings = 0
+
+function waitingCrowd(charId: string): { plan: CrowdPlan; slot: boolean; late: number[] } {
+  const waiting = plannedCrowds.get(charId)
+  if (waiting) return waiting
+  const game = readBunnyfeedsContext()
+  const fresh = {
+    plan: planCrowd(followingOf(game.playthroughId, charId, game.characters[charId])),
+    slot: false,
+    late: []
+  }
+  plannedCrowds.set(charId, fresh)
+  return fresh
+}
 
 /**
  * Rolls the crowd under each of the slot's posts before they are written, so the call writes as
- * many replies as are kept and no more; the ones planned for the slot before are forgotten.
+ * many replies as are kept and no more. The opening planned before gives up its claims, and each
+ * post asked for outside an opening keeps its crowd until the opening after next is planned.
  */
-export function planSlotCrowds(charIds: readonly string[]): Map<string, { words: number; picture: number }> {
-  const game = readBunnyfeedsContext()
-  plannedCrowds.clear()
-  for (const charId of charIds) {
-    plannedCrowds.set(
-      charId,
-      planCrowd(followingOf(game.playthroughId, charId, game.characters[charId]))
-    )
+export function planSlotCrowds(charIds: readonly string[]): Map<string, CrowdPlan> {
+  openings++
+  for (const [charId, waiting] of plannedCrowds) {
+    waiting.slot = false
+    waiting.late = waiting.late.filter(askedAfter => askedAfter >= openings - 1)
+    if (waiting.late.length === 0) plannedCrowds.delete(charId)
   }
-  return plannedCrowds
+  const planned = new Map<string, CrowdPlan>()
+  for (const charId of charIds) {
+    const waiting = waitingCrowd(charId)
+    waiting.slot = true
+    planned.set(charId, waiting.plan)
+  }
+  return planned
+}
+
+/** Rolls the crowd under a post asked for outside the slot's opening, for each character who may write it. */
+export function planLateCrowds(charIds: readonly string[]): Map<string, CrowdPlan> {
+  const planned = new Map<string, CrowdPlan>()
+  for (const charId of charIds) {
+    const waiting = waitingCrowd(charId)
+    waiting.late.push(openings)
+    planned.set(charId, waiting.plan)
+  }
+  return planned
+}
+
+/**
+ * The crowd one filed post of hers was told to draw, giving up one claim on it: the opening's
+ * first, then the oldest asked for outside it, so a post still out never loses its crowd early.
+ */
+function takePlannedCrowd(charId: string): CrowdPlan | undefined {
+  const waiting = plannedCrowds.get(charId)
+  if (!waiting) return undefined
+  if (waiting.slot) waiting.slot = false
+  else waiting.late.shift()
+  if (!waiting.slot && waiting.late.length === 0) plannedCrowds.delete(charId)
+  return waiting.plan
 }
 
 /** How a roster girl stands with the poster whose post she replies under. */
@@ -94,6 +144,23 @@ export function replierOf(
 export function repliersFor(posterId: string, relationships: NpcRelationshipMap | undefined): Replier[] {
   const friends = npcFriendsOf(relationships, posterId, readBunnyfeedsContext().chars)
   const picked = pickOpeningFriend(friends)
+  const replier = picked ? replierOf(picked, posterId, relationships) : null
+  return replier ? [replier] : []
+}
+
+/**
+ * The friend who may reply under a post asked for outside the opening: rolled as under the
+ * opening's, and one of her friends regardless when no follower would answer it.
+ */
+export function lateRepliersFor(
+  posterId: string,
+  relationships: NpcRelationshipMap | undefined,
+  quiet: boolean
+): Replier[] {
+  const rolled = repliersFor(posterId, relationships)
+  if (rolled.length > 0 || !quiet) return rolled
+  const friends = npcFriendsOf(relationships, posterId, readBunnyfeedsContext().chars)
+  const picked = friends[Math.floor(Math.random() * friends.length)]
   const replier = picked ? replierOf(picked, posterId, relationships) : null
   return replier ? [replier] : []
 }
@@ -153,15 +220,15 @@ export function rollFeedComments(
   written: readonly WrittenComment[] | undefined,
   picture = false
 ): PostComment[] {
+  // As many as she was told to draw, claimed by every post filed, even one nobody answered; a post
+  // nobody planned for is rolled now.
+  const planned = takePlannedCrowd(charId)
   const lines = (written ?? [])
     .map((one) => ({ ...one, text: one.text.trim() }))
     .filter((one) => one.text)
   if (lines.length === 0) return []
 
   const game = readBunnyfeedsContext()
-  // As many as she was told to draw; a post nobody planned for, rolled now.
-  const planned = plannedCrowds.get(charId)
-  plannedCrowds.delete(charId)
   const allowed = planned
     ? planned[picture ? 'picture' : 'words']
     : rollCrowd({

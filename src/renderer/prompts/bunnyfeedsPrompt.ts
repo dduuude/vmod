@@ -89,10 +89,11 @@ export interface PosterRepliers {
 
 /**
  * The friend of hers who may reply under each post, every one described once in enough of her
- * own voice to write as her. A girl already posting is described with the posters, so only named.
+ * own voice to write as her. A girl already posting is described with the posters, so only named,
+ * where the prompt describes its posters under LOREBOOK.
  */
-export function replierBlock(posters: readonly PosterRepliers[]): string[] {
-  const posting = new Set(posters.map(({ charKey }) => charKey))
+export function replierBlock(posters: readonly PosterRepliers[], postersInLorebook = true): string[] {
+  const posting = new Set(postersInLorebook ? posters.map(({ charKey }) => charKey) : [])
   const described = new Set<string>()
   const voices: string[] = []
   const under: string[] = []

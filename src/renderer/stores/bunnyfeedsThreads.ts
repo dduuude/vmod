@@ -48,7 +48,7 @@ import { joiningFriendOf, replierOf, type Replier } from './bunnyfeedsReplies'
 import { fileDueFeedMemories, holdFeedMemories } from './bunnyfeedsMemory'
 import { readBunnyfeedsContext } from './bunnyfeedsReadContext'
 import { pictureOf } from './bunnyfeedsPicture'
-import { commentData, postData, threadWork } from './bunnyfeedsData'
+import { commentData, postData, threadWork, visibleFeedComments } from './bunnyfeedsData'
 
 /**
  * The feed's comment threads: once a slot, one call answers whatever was said under her posts
@@ -235,7 +235,8 @@ export async function armFeedThreads(showAt: 'now' | 'next' = 'now'): Promise<vo
     const character = game.characters[charId]
     const info = game.charInfo[charId]
     if (!character || !info) continue
-    const shown = (post.comments ?? []).filter((one) => one.at <= now)
+    // What the feed shows, a held night's due answers included.
+    const shown = visibleFeedComments(post.comments, now, game.heldSlot)
     const postRef = `p${postByRef.size + 1}`
     postByRef.set(postRef, entry)
     for (const comment of shown) {
@@ -344,6 +345,8 @@ export async function armFeedThreads(showAt: 'now' | 'next' = 'now'): Promise<vo
   )
 
   const run = currentRun()
+  // Read as the call goes out: an answer to the evening stays the evening's if the night opens first.
+  const night = game.heldSlot !== undefined
   out = true
   const pending: PendingCall = { done: false, sleepers: new Set() }
   pendingCall.set(pending)
@@ -351,7 +354,7 @@ export async function armFeedThreads(showAt: 'now' | 'next' = 'now'): Promise<vo
     const reply = await send(request, run, pending)
     if (callStale(run, pending) || !reply) return
     if (fileReplies(reply, owed, byRef, postByRef, joiners, now,
-      showAt === 'next' ? now + 1 : now, run)) saveThreads(run)
+      showAt === 'next' ? now + 1 : now, night, run)) saveThreads(run)
   } catch (err) {
     console.warn('[feed] no thread replies:', messageOf(err))
   } finally {
@@ -395,6 +398,7 @@ function fileReplies(
   joiners: ReadonlyMap<string, Joiners>,
   now: number,
   shownAt: number,
+  night: boolean,
   run: object
 ): boolean {
   const game = readBunnyfeedsContext()
@@ -479,6 +483,7 @@ function fileReplies(
       text,
       at: shownAt
     }, {
+      ...(night ? { night: true } : {}),
       ...(fromId ? { charId: fromId } : {}),
       ...(comment ? { replyTo: comment.id } : {})
     }))

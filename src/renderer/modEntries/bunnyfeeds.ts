@@ -3,7 +3,6 @@ import {
   globalSlotOf,
   registerPostCarry,
   readerWordsOf,
-  shownComments,
   type Character,
   charKeyOf
 } from '@vx/modkit/shared'
@@ -25,6 +24,8 @@ import {
   slotCommentsField
 } from '../prompts/bunnyfeedsPrompt'
 import {
+  lateRepliersFor,
+  planLateCrowds,
   planSlotCrowds,
   repliersFor,
   rollFeedComments,
@@ -34,7 +35,7 @@ import { feedStatusLines, fileDueFeedMemories, textLedgerFeedLines } from '../st
 import { takeCommented } from '../stores/bunnyfeedsVisit'
 import { settleFeedReadMark, unreadFeedNotesOf } from '../stores/bunnyfeedsNotes'
 import { readBunnyfeedsContext } from '../stores/bunnyfeedsReadContext'
-import { carriedThread, commentData } from '../stores/bunnyfeedsData'
+import { carriedThread, commentData, visibleFeedComments } from '../stores/bunnyfeedsData'
 import { feedPronounsOf } from '../../shared/bunnyfeedsGender'
 import { pictureOf } from '../stores/bunnyfeedsPicture'
 
@@ -90,7 +91,7 @@ const RECENT_POSTS = 2
  * he wrote under it.
  */
 function recentPostLines(characters: readonly Character[]): string[] {
-  const { charInfo, date, time, calendar, readerPronouns } = readBunnyfeedsContext()
+  const { charInfo, date, time, heldSlot, calendar, readerPronouns } = readBunnyfeedsContext()
   return characters.flatMap((character) => {
     const posts = (charInfo[character.charId]?.feed ?? [])
       .filter(postVisible)
@@ -101,7 +102,7 @@ function recentPostLines(characters: readonly Character[]): string[] {
     return [
       `${name}'s latest feed posts, which everyone can see:`,
       ...posts.flatMap((post) => {
-        const said = shownComments(post.comments, date, time)
+        const said = visibleFeedComments(post.comments, globalSlotOf(date, time), heldSlot)
         const hers = said.filter(
           (one) =>
             commentData.read(one).charId === character.charId &&
@@ -129,6 +130,13 @@ function threads(): Promise<typeof import('../stores/bunnyfeedsThreads')> {
   return import('../stores/bunnyfeedsThreads')
 }
 
+/** Files the memories due by the next slot and asks for any answers still owed. */
+function settleFeed(): void {
+  const { date, time } = readBunnyfeedsContext()
+  fileDueFeedMemories(globalSlotOf(date, time) + 1)
+  void threads().then((module) => module.armFeedThreads('next'))
+}
+
 // Closing the phone ends a visit: everything he commented during it goes out as one call.
 let wasPhoneOpen = phoneOpen()
 subscribePhoneView(() => {
@@ -143,13 +151,37 @@ function writesComments(): boolean {
   return ownsPostComments(BUNNYFEEDS)
 }
 
+/**
+ * The friend and crowd blocks for a post asked for outside the slot's opening, one entry for each
+ * character who may write it, as the opening's own posters get them. A post no follower would
+ * answer still gets one of her friends.
+ */
+function latePostLines(posters: readonly Character[]): string[] {
+  if (posters.length === 0) return []
+  const { npcRelationships } = readBunnyfeedsContext()
+  const planned = planLateCrowds(posters.map(character => character.charId))
+  const entries = posters.map(character => {
+    const plan = planned.get(character.charId)!
+    return {
+      character,
+      charKey: charKeyOf(character.firstName, character.lastName),
+      plan,
+      repliers: lateRepliersFor(character.charId, npcRelationships, plan.picture === 0)
+    }
+  })
+  const repliers = replierBlock(entries, false)
+  const crowd = crowdBlock(entries.map(({ character, charKey, plan }) => ({ name: character.firstName, charKey, ...plan })))
+  return ['', ...repliers, ...(repliers.length > 0 ? [''] : []), ...crowd]
+}
+
 registerHooks(BUNNYFEEDS, {
   prompts: {
     scene: { lines: ({ cast }) => recentPostLines(cast) },
     dm: { lines: ({ character }) => recentPostLines([character]) },
     // The replies each post arrives with, asked for while Bunnyfeeds draws the comments.
     'slot-posts': {
-      lines: () => (writesComments() ? slotCommentLines() : []),
+      lines: ({ posters }) =>
+        writesComments() ? [...slotCommentLines(), ...latePostLines(posters ?? [])] : [],
       fields: (): Record<string, unknown> =>
         writesComments() ? { comments: slotCommentsField() } : {},
       required: () => (writesComments() ? ['comments'] : [])
@@ -204,11 +236,7 @@ registerHooks(BUNNYFEEDS, {
 
   // Held memories whose answers show next slot are filed now, so the boundary save carries them;
   // then whatever the phone-close call never answered is asked for.
-  slotSettled: () => {
-    const { date, time } = readBunnyfeedsContext()
-    fileDueFeedMemories(globalSlotOf(date, time) + 1)
-    void threads().then((module) => module.armFeedThreads('next'))
-  },
+  slotSettled: settleFeed,
 
   // Files the replies too. A post another mod is putting a picture on (its "image") draws more.
   fileFeedPost: (filing) => {
