@@ -131,7 +131,7 @@ describe('resolveInstall', () => {
 
     const conflict = refusal(resolveInstall(input({
       request: { appb, appa },
-      sources: [{ url, source: sourceList(sourceRelease('appa', '1.0.0', { requires: { lib: '*' } })) }, sources[1]]
+      sources: [{ url, source: sourceList(sourceRelease('appa', '1.0.0', { requires: { lib: '^1.0.0' } })) }, sources[1]]
     })))
     expect(conflict).toContain(url)
     expect(conflict).toContain(other)

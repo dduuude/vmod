@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Installed releases can only be replaced from their recorded source. Shared new requirements use
-  the approved list first, then custom sources in settings order among qualifying requesters.
+  the approved list first, then custom sources in settings order among requesters that can supply a compatible release.
 - Lists and repo sources keep newer manifests as unavailable release metadata alongside usable releases.
 - Repo sources check at most the newest 20 eligible releases, with four manifest reads at a time.
 - An invalid development source override refuses the approved list independently of custom sources.

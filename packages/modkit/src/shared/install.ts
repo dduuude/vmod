@@ -219,12 +219,12 @@ export function resolveInstall(input: InstallInput): InstallResolution {
   }
 
   /** Active dependents get first choice, in source order, over untouched installed mods. */
-  function requirementSource(ranges: readonly Demand[]): string | undefined {
+  function requirementSources(ranges: readonly Demand[]): string[] {
     const active = ranges.filter(({ by }) => !unchanged(by))
     const candidates = active.some(({ source }) => source !== undefined) ? active : ranges
-    const configured = sourceOrder.find((source) => candidates.some((demand) => demand.source === source))
     const recorded = new Set(candidates.flatMap(({ source }) => source === undefined ? [] : [source]))
-    return configured ?? (recorded.size === 1 ? [...recorded][0] : undefined)
+    const configured = sourceOrder.filter((source) => recorded.has(source))
+    return configured.length ? configured : recorded.size === 1 ? [...recorded] : []
   }
 
   function sourceNames(ranges: readonly Demand[], installedSource?: string): string {
@@ -248,6 +248,15 @@ export function resolveInstall(input: InstallInput): InstallResolution {
       if (problem) return { ...problem, by }
     }
     return null
+  }
+
+  function fittingRelease(id: string, source: string, ranges: readonly Demand[], replacing: ReadonlySet<string>) {
+    return available(id, source)
+      ?.filter((release) =>
+        ranges.every((demand) => satisfies(release.version, demand.range)) &&
+        !exportProblem(id, release.manifest, replacing)
+      )
+      .sort((a, b) => compareVersions(parseVersion(b.version)!, parseVersion(a.version)!))[0]
   }
 
   /** Finds unchanged versions whose outgoing requirements will be replaced. */
@@ -277,21 +286,25 @@ export function resolveInstall(input: InstallInput): InstallResolution {
     // discovered before lower-priority sources claim a shared library.
     const activeDemands = [...demands].map(([id, allRanges]) => {
       const ranges = allRanges.filter((demand) => !replacing.has(demand.by))
-      const source = own(input.installed, id)?.source ?? requirementSource(ranges)
-      return { id, ranges, source }
+      const previous = own(input.installed, id)
+      const candidates = previous ? (previous.source ? [previous.source] : []) : requirementSources(ranges)
+      return { id, ranges, candidates, previous }
     })
     const rank = (source: string | undefined): number => {
       const index = source === undefined ? -1 : sourceOrder.indexOf(source)
       return index < 0 ? sourceOrder.length : index
     }
-    activeDemands.sort((a, b) => rank(a.source) - rank(b.source))
-    for (const { id, ranges, source } of activeDemands) {
+    activeDemands.sort((a, b) => rank(a.candidates[0]) - rank(b.candidates[0]))
+    for (const { id, ranges, candidates, previous } of activeDemands) {
       if (!ranges.length) continue
       const current = selected.get(id)
-      const previous = own(input.installed, id)
       const choice = choices.get(id)
-      if (!previous && choice && !own(input.request, id) && source && source !== choice.source) {
-        return refused(`${id} has conflicting requirement sources (${sourceNames(ranges, choice.source)})`)
+      if (choice && !previous && !own(input.request, id)) {
+        const earlier = candidates.slice(0, candidates.indexOf(choice.source))
+        if (!candidates.includes(choice.source) ||
+            earlier.some((source) => fittingRelease(id, source, ranges, replacing))) {
+          return refused(`${id} has conflicting requirement sources (${sourceNames(ranges, choice.source)})`)
+        }
       }
       const missingExport = current ? exportProblem(id, current, replacing) : null
       if (
@@ -322,23 +335,21 @@ export function resolveInstall(input: InstallInput): InstallResolution {
       if (previous && !previous.source) {
         return refused(`${need}; no source is recorded for installed ${id}${detail}`)
       }
-      if (!source) {
+      if (!candidates.length) {
         return refused(origins
           ? `${need}; no configured source resolves this requirement${detail}`
           : `${need}; no source is recorded for this requirement`)
       }
-      const releases = available(id, source)
-      if (!releases) return refused(`${id} isn't in this source (${source}); ${need}${detail}`)
-      const fitting = releases
-        .filter(
-          (release) =>
-            ranges.every((demand) => satisfies(release.version, demand.range)) &&
-            !exportProblem(id, release.manifest, replacing)
-        )
-        .sort((a, b) => compareVersions(parseVersion(b.version)!, parseVersion(a.version)!))
-      if (!fitting.length)
-        return refused(`${need}; no compatible version meets every range in ${source}${detail}`)
-      pick(id, source, fitting[0])
+      let chosen: { source: string; release: SourceRelease } | undefined
+      for (const source of candidates) {
+        const release = fittingRelease(id, source, ranges, replacing)
+        if (release) {
+          chosen = { source, release }
+          break
+        }
+      }
+      if (!chosen) return refused(`${need}; no compatible version meets every range${detail}`)
+      pick(id, chosen.source, chosen.release)
       changed = true
       break
     }
