@@ -96,7 +96,7 @@ export interface InstallChange {
 }
 
 // @public
-export interface InstalledMod {
+export interface InstalledMod extends InstallProvenance {
     // (undocumented)
     readonly exports?: readonly string[];
     // (undocumented)
@@ -109,8 +109,6 @@ export interface InstalledMod {
     readonly optional?: Readonly<Record<string, string>>;
     // (undocumented)
     readonly requires?: Readonly<Record<string, string>>;
-    // (undocumented)
-    readonly source?: string;
     // (undocumented)
     readonly version: string;
 }
@@ -269,12 +267,6 @@ export interface ModSource<R extends SourceRelease = SourceRelease> {
     readonly source: 1;
 }
 
-// @public
-export function newerReleaseIdentity(json: unknown, error: string): {
-    id: string;
-    version: string;
-} | null;
-
 // @public (undocumented)
 export interface Ordered {
     readonly blocked: Readonly<Record<string, string>>;
@@ -347,6 +339,9 @@ export function resolveInstall(input: InstallInput): InstallResolution;
 export function resolveRemoval(id: string, installed: Readonly<Record<string, InstalledMod>>, builtIn?: Readonly<Record<string, InstalledMod>>): RemovalResolution;
 
 // @public
+export function sameInstallSource(left: InstallProvenance, right: InstallProvenance): boolean;
+
+// @public
 export function setSharedModRules(lookup: (modId: string) => boolean): void;
 
 // @public (undocumented)
@@ -377,7 +372,7 @@ export interface SourceMod<R extends SourceRelease = SourceRelease> {
     // (undocumented)
     readonly screenshots?: readonly SourceScreenshot[];
     readonly unavailable?: readonly (Pick<SourceRelease, 'version' | 'zip' | 'size' | 'sha256' | 'changes'> & {
-        readonly reason: 'made for a newer game';
+        readonly reason: 'made for a newer game' | 'manifest cannot be read';
     })[];
     // (undocumented)
     readonly withdrawn?: readonly {
@@ -411,6 +406,13 @@ export interface SourceScreenshot {
     // (undocumented)
     readonly url: string;
 }
+
+// @public
+export function unavailableManifest(json: unknown, error: string): {
+    id: string;
+    version: string;
+    reason: UnavailableRelease['reason'];
+} | null;
 
 // (No @packageDocumentation comment for this package)
 
