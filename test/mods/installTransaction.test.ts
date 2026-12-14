@@ -296,6 +296,20 @@ describe('pending changes', () => {
     expect(warn).toHaveBeenCalledTimes(2)
   })
 
+  it('refuses rollback to a recorded release from a different source', async () => {
+    const older = bundle()
+    const newer = bundle('hello-mod', '1.1.0')
+    const custom = listing([older.release], { url: 'https://other.example/list', approvedList: false })
+    await transaction([older], custom).run()
+    applyPending(root)
+    await transaction([newer]).run()
+    applyPending(root)
+
+    await expect(service().rollback('hello-mod', '1.0.0')).rejects.toMatchObject({ code: 'MOD_ROLLBACK_VERSION' })
+    expect(findInstalledMods(root).mods[0].version).toBe('1.1.0')
+    expect(readPending(root).current).toEqual({})
+  })
+
   it('holds an older version through failed and safe starts, supports rollback, and cleans after a loaded start', async () => {
     const older = bundle()
     const newer = bundle('hello-mod', '1.1.0')

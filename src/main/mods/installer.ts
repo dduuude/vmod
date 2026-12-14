@@ -275,7 +275,17 @@ export class ModInstaller {
   rollback(id: string, version: string): Promise<PendingModChanges> {
     return this.queue(() => {
       if (Object.hasOwn(this.protectedMods(), id)) fail('MOD_ROLLBACK_VERSION', 'This mod cannot be rolled back.')
-      return queueRollback(this.options.root(), id, version)
+      const root = this.options.root()
+      const installed = installedSnapshot(root, readPending(root))
+      const current = Object.hasOwn(installed, id) ? installed[id] : undefined
+      const records = readInstalledFile(root).mods
+      const old = Object.hasOwn(records, id) && Object.hasOwn(records[id], version)
+        ? records[id][version]
+        : undefined
+      if (current && current.source !== old?.source) {
+        fail('MOD_ROLLBACK_VERSION', 'This version came from a different source.')
+      }
+      return queueRollback(root, id, version)
     })
   }
 
