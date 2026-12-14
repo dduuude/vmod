@@ -677,8 +677,9 @@ have places of their own. The builder and records use ordered lists of people.
 A scene or aftermath pair on SDXL is drawn in the halves its people's places give, each half with
 its own action and where it looks, and what it holds as a weighted tag, `(holding paper cup:1.3)`.
 A selfie's outstretched arm goes in the taker's half. A pair's sentence loses only a kiss or cheek
-to cheek, and its negative keeps `kiss` and `lying_on_person`: hugs and a hand across held in
-tests, while a kiss bled her lips onto him. A pair framed head to feet starts portrait, any other
+to cheek, the reader's aftermath with her included, and its negative keeps `kiss`,
+`cheek-to-cheek`, `face-to-face`, `heads_together` and `lying_on_person`: hugs and a hand across
+held in tests, while faces brought together bled into each other. A pair framed head to feet starts portrait, any other
 wide. Anima uses no character LoRA and runs no face pass.
 
 Sidecars store `engine: 'anima'` for Anima, `couple: 'ppm'` for SDXL duos and
