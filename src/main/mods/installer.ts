@@ -29,7 +29,9 @@ function installRequest(value: unknown): Extract<ModPlanRequest, { kind: 'instal
   if (!isRecord(value) || value.kind !== 'install' || !isRecord(value.mods)) {
     fail('MOD_PLAN_REQUEST', 'Expected a mod install request.')
   }
-  const mods = Object.entries(value.mods).map(([id, request]): [string, InstallRequest] => {
+  const requested = value.mods
+  const mods = Object.keys(requested).sort().map((id): [string, InstallRequest] => {
+    const request = requested[id]
     if (!isModId(id) || !isRecord(request) || !isModVersion(request.version) || typeof request.source !== 'string') {
       fail('MOD_PLAN_REQUEST', 'A mod install request has an invalid id, version or source.')
     }
