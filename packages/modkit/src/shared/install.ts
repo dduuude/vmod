@@ -19,6 +19,7 @@ export interface InstalledMod {
 export interface InstallSource {
   readonly url: string
   readonly source: ModSource
+  readonly approvedList?: boolean
 }
 export interface InstallRequest {
   readonly version: string
@@ -28,6 +29,7 @@ export interface InstallInput {
   readonly installed: Readonly<Record<string, InstalledMod>>
   readonly builtIn: Readonly<Record<string, InstalledMod>>
   readonly request: Readonly<Record<string, InstallRequest>>
+  /** Custom sources appear in settings order. The approved list takes precedence. */
   readonly sources: readonly InstallSource[]
   readonly core?: CoreSurface
 }
@@ -77,9 +79,14 @@ export function resolveInstall(input: InstallInput): InstallResolution {
   const sources = new Map(input.sources.map((source) => [source.url, source.source]))
   if (sources.size !== input.sources.length)
     return refused('A source address is supplied more than once')
+  const requests = Object.keys(input.request).sort()
+  const sourceOrder = [
+    ...input.sources.filter(({ approvedList }) => approvedList).map(({ url }) => url),
+    ...input.sources.filter(({ approvedList }) => !approvedList).map(({ url }) => url)
+  ]
   const roots = [
     ...new Set([
-      ...Object.keys(input.request),
+      ...requests,
       ...Object.keys(input.installed),
       ...Object.keys(input.builtIn)
     ])
@@ -145,8 +152,14 @@ export function resolveInstall(input: InstallInput): InstallResolution {
   }
   /** Whether this plan leaves a mod at the version it had before. */
   const unchanged = (id: string): boolean => !choices.has(id) && !own(input.request, id)
-  for (const [id, request] of Object.entries(input.request)) {
+  for (const id of requests) {
+    const request = input.request[id]
+    const previous = own(input.installed, id)
     if (own(input.builtIn, id)) return refused(`${id} is already part of this build`)
+    if (previous && request.source !== previous.source &&
+        (previous.source !== undefined || previous.version !== request.version)) {
+      return refused(`${id} is installed from ${previous.source ?? 'an unknown source'} and cannot be replaced from ${request.source}`)
+    }
     const release = available(id, request.source)?.find(
       (release) => release.version === request.version
     )
@@ -155,7 +168,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
         `${id}@${request.version} isn't available in this source with compatible hooks`
       )
     }
-    if (own(input.installed, id)?.version === request.version) continue
+    if (previous?.version === request.version) continue
     pick(id, request.source, release)
   }
 
@@ -193,7 +206,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
     for (const by of discovery) {
       const mod = selected.get(by)
       if (!mod) continue
-      const source = choices.get(by)?.source ?? own(input.request, by)?.source ?? mod.source
+      const source = mod.source
       for (const [id, range] of Object.entries(mod.requires ?? {})) {
         // An unmet requirement the plan touches on neither side, and no change needs, stays as it was.
         if (unchanged(by) && unchanged(id) && !needed.has(by) && brokenBefore(id, range)) continue
@@ -203,6 +216,21 @@ export function resolveInstall(input: InstallInput): InstallResolution {
       }
     }
     return demands
+  }
+
+  /** Active dependents get first choice, in source order, over untouched installed mods. */
+  function requirementSource(ranges: readonly Demand[]): string | undefined {
+    const active = ranges.filter(({ by }) => !unchanged(by))
+    const candidates = active.some(({ source }) => source !== undefined) ? active : ranges
+    const configured = sourceOrder.find((source) => candidates.some((demand) => demand.source === source))
+    const recorded = new Set(candidates.flatMap(({ source }) => source === undefined ? [] : [source]))
+    return configured ?? (recorded.size === 1 ? [...recorded][0] : undefined)
+  }
+
+  function sourceNames(ranges: readonly Demand[], installedSource?: string): string {
+    const names = new Set(ranges.flatMap(({ source }) => source === undefined ? [] : [source]))
+    if (installedSource !== undefined) names.add(installedSource)
+    return [...names].sort().join(', ')
   }
 
   /** Checks a candidate library against every known dependent's declared export uses. */
@@ -245,10 +273,26 @@ export function resolveInstall(input: InstallInput): InstallResolution {
     const demands = collectDemands()
     const replacing = findReplacements(demands)
     let changed = false
-    for (const [id, allRanges] of demands) {
+    // Resolve demands from higher-priority origins first so their transitive demands are
+    // discovered before lower-priority sources claim a shared library.
+    const activeDemands = [...demands].map(([id, allRanges]) => {
       const ranges = allRanges.filter((demand) => !replacing.has(demand.by))
+      const source = own(input.installed, id)?.source ?? requirementSource(ranges)
+      return { id, ranges, source }
+    })
+    const rank = (source: string | undefined): number => {
+      const index = source === undefined ? -1 : sourceOrder.indexOf(source)
+      return index < 0 ? sourceOrder.length : index
+    }
+    activeDemands.sort((a, b) => rank(a.source) - rank(b.source))
+    for (const { id, ranges, source } of activeDemands) {
       if (!ranges.length) continue
       const current = selected.get(id)
+      const previous = own(input.installed, id)
+      const choice = choices.get(id)
+      if (!previous && choice && !own(input.request, id) && source && source !== choice.source) {
+        return refused(`${id} has conflicting requirement sources (${sourceNames(ranges, choice.source)})`)
+      }
       const missingExport = current ? exportProblem(id, current, replacing) : null
       if (
         current &&
@@ -268,18 +312,23 @@ export function resolveInstall(input: InstallInput): InstallResolution {
         : requirements + stale
       const builtIn = own(input.builtIn, id)
       if (builtIn) return refused(`${need}; built-in ${id}@${builtIn.version} cannot be replaced`)
-      if (current && (choices.has(id) || own(input.request, id))) {
+      const origins = sourceNames(ranges, previous?.source ?? choice?.source)
+      const detail = origins ? ` (${origins})` : ''
+      if (current && (choice || own(input.request, id))) {
         return refused(
-          `${need}; greedy selection ${id}@${current.version} does not meet every range`
+          `${need}; greedy selection ${id}@${current.version} does not meet every range${detail}`
         )
       }
-      // Newly requested dependents choose provenance before unchanged installed dependents.
-      const source =
-        ranges.find((demand) => choices.has(demand.by) || own(input.request, demand.by))?.source ??
-        ranges.find((demand) => demand.source)?.source
-      if (!source) return refused(`${need}; no source is recorded for this requirement`)
+      if (previous && !previous.source) {
+        return refused(`${need}; no source is recorded for installed ${id}${detail}`)
+      }
+      if (!source) {
+        return refused(origins
+          ? `${need}; no configured source resolves this requirement${detail}`
+          : `${need}; no source is recorded for this requirement`)
+      }
       const releases = available(id, source)
-      if (!releases) return refused(`${id} isn't in this source (${source}); ${need}`)
+      if (!releases) return refused(`${id} isn't in this source (${source}); ${need}${detail}`)
       const fitting = releases
         .filter(
           (release) =>
@@ -288,7 +337,7 @@ export function resolveInstall(input: InstallInput): InstallResolution {
         )
         .sort((a, b) => compareVersions(parseVersion(b.version)!, parseVersion(a.version)!))
       if (!fitting.length)
-        return refused(`${need}; no compatible version meets every range in this source`)
+        return refused(`${need}; no compatible version meets every range in ${source}${detail}`)
       pick(id, source, fitting[0])
       changed = true
       break
