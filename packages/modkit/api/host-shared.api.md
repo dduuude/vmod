@@ -125,7 +125,6 @@ export interface InstallInput {
     readonly installed: Readonly<Record<string, InstalledMod>>;
     // (undocumented)
     readonly request: Readonly<Record<string, InstallRequest>>;
-    // (undocumented)
     readonly sources: readonly InstallSource[];
 }
 
@@ -151,6 +150,8 @@ export type InstallResolution = {
 
 // @public (undocumented)
 export interface InstallSource {
+    // (undocumented)
+    readonly approvedList?: boolean;
     // (undocumented)
     readonly source: ModSource;
     // (undocumented)
@@ -268,6 +269,12 @@ export interface ModSource<R extends SourceRelease = SourceRelease> {
     readonly source: 1;
 }
 
+// @public
+export function newerReleaseIdentity(json: unknown, error: string): {
+    id: string;
+    version: string;
+} | null;
+
 // @public (undocumented)
 export interface Ordered {
     readonly blocked: Readonly<Record<string, string>>;
@@ -369,6 +376,9 @@ export interface SourceMod<R extends SourceRelease = SourceRelease> {
     readonly repo: string;
     // (undocumented)
     readonly screenshots?: readonly SourceScreenshot[];
+    readonly unavailable?: readonly (Pick<SourceRelease, 'version' | 'zip' | 'size' | 'sha256' | 'changes'> & {
+        readonly reason: 'made for a newer game';
+    })[];
     // (undocumented)
     readonly withdrawn?: readonly {
         readonly version: string;
