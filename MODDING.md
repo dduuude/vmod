@@ -945,8 +945,8 @@ behind every save already on its way, for a change that should not wait for the 
 a picture that landed, replies filed while the phone is open. It is not a safe-point write. Outside
 a scene it writes at once, whatever else is still out; in a scene it writes the reader's last turn,
 the point a reload lands on. While the scene is not at his turn (a line playing, a reply
-streaming, its ending being written) it writes nothing and answers `deferred`: the loop's own next
-save carries the change, since every save is taken from the game as it stands. It answers
+streaming, its ending being written), or while a held landing such as a late night is up, it
+writes nothing and answers `deferred`: the loop's own next save carries the change, since every save is taken from the game as it stands. It answers
 `written` once the save is on disk.
 
 A mod adds to two lists the game owns, so that everything that reads them sees what it added:
