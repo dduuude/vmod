@@ -1113,20 +1113,23 @@ at most 500 characters. Browse shows these lines under the version. It shows the
 Core's host shared entry exports `parseSource(json)` for schema-1 `vxsource.json` lists,
 `resolveInstall(input)` and `resolveRemoval(id, installed, builtIn?)`. These are host APIs,
 not mod imports. The parser refuses the whole list on malformed metadata, duplicate IDs or
-versions, or a release manifest that disagrees with its entry. It returns a frozen listing.
+versions, or a release manifest that disagrees with its entry. A newer schema or an unknown
+top-level manifest field leaves the release unavailable. It returns a frozen listing.
 Covers and screenshots use HTTPS. Each mod can list up to eight screenshots with optional
 nonblank captions of at most 200 characters.
 
 An install request maps each id to `{ version, source }`, where `source` is the address of one
-of the supplied `{ url, source }` lists. Installed and built-in snapshots carry version,
-requirements and optionals; installed snapshots may carry their source address. Snapshots may
+of the supplied `{ url, source, approvedList? }` lists. Installed and built-in snapshots carry
+version, requirements and optionals. An installed snapshot may carry its canonical source address
+or `approvedList: true` to follow the approved list when it moves. Snapshots may
 also carry hooks and library exports, which let the resolver check retained and built-in
 dependents against candidate libraries. All required ranges in the prospective installed graph
 must hold, except one that was already unmet before the plan, between a mod and a library the
 plan leaves as they are: a plan does not fix it, and it does not stop an unrelated install.
 Built-ins cannot be replaced. An installed version meeting its ranges and known
-export uses stays; otherwise the highest compatible version from the requiring source is
-picked once, without backtracking. A library candidate must provide every export its known
+export uses stays. An update uses the installed mod's recorded source. New requirements use
+their requesters' sources in approved-first settings order. The highest compatible version in
+the chosen source is picked once, without backtracking. A library candidate must provide every export its known
 dependents use, and the final graph uses the loader's same export check. Missing snapshot hooks
 remain optional for older callers. Optional dependencies participate only when present and in
 range. The result lists changes in dependency order, including each update's old version.

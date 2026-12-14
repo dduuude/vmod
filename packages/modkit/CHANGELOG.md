@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Approved-list installs keep their source when the list moves. Custom installs stay tied to their address.
+- Repo releases without a matching zip are skipped. Current-schema manifests with unknown fields
+  stay unavailable with a manifest error.
+
 - Installed releases can only be replaced from their recorded source. Shared new requirements use
   the approved list first, then custom sources in settings order among requesters that can supply a compatible release.
 - Lists and repo sources keep newer manifests as unavailable release metadata alongside usable releases.

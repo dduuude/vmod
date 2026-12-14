@@ -57,6 +57,26 @@ describe('resolveInstall', () => {
       ['app', '1.0.0', undefined]
     ])
   })
+  it('updates an approved library from the current approved list after the address changes', () => {
+    const oldAddress = 'https://old.example/list'
+    const value = input({
+      installed: { lib: { version: '0.9.0', source: oldAddress, approvedList: true } },
+      sources: [
+        ...input().sources.map((source) => ({ ...source, approvedList: true })),
+        { url: oldAddress, source: sourceList(sourceRelease('lib', '1.3.0')) }
+      ]
+    })
+    expect(changes(value)).toEqual([
+      ['lib', '1.2.0', '0.9.0'],
+      ['app', '1.0.0', undefined]
+    ])
+
+    const request = { lib: { version: '1.2.0', source: url } }
+    expect(changes({ ...value, request })).toEqual([['lib', '1.2.0', '0.9.0']])
+    const custom = { lib: { version: '1.3.0', source: oldAddress } }
+    expect(resolveInstall({ ...value, request: custom }).ok).toBe(false)
+  })
+
   it('checks ranges from unchanged installed dependents and names both on refusal', () => {
     const result = resolveInstall(
       input({ installed: { other: { version: '1.0.0', requires: { lib: '^2.0.0' } } } })
