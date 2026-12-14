@@ -5,7 +5,7 @@ import { useGameStore } from '../gameStore'
 import { playerActs } from '../../mods/hooks'
 import { settingNow } from '../lorebookStore'
 import { coverSceneOpening } from '../slotCrossing'
-import { plannedWith } from '../textingLoop'
+import { castHasHeldReplies, plannedWith } from '../textingLoop'
 import { castCharactersOf, nameOf } from './cast'
 import { planAttendees } from './casting'
 import {
@@ -73,7 +73,9 @@ async function prefetchHangoutScene(charId: string, description: string): Promis
   // than classifying again; the cast is re-decided on that retry.
   token.snapshot.preset = result.verdict
 
-  const { cast, action } = await castHangout(charId, description, result.verdict, token.snapshot)
+  const planned = await castHangout(charId, description, result.verdict, token.snapshot, true)
+  if (!planned) return
+  const { cast, action } = planned
   if (loopState.hangoutPrefetch !== token) return
   const castCharacters = castCharactersOf(cast)
   // Not `logPlayerAction`: the reader's line in the transcript would take the Bunnyboard's
@@ -143,7 +145,7 @@ export async function startHangoutScene(
   game.setStreaming(true)
   game.setWaitingForLine(true)
 
-  if (ready?.scene) {
+  if (ready?.scene && !castHasHeldReplies(ready.scene.cast)) {
     const scene = ready.scene
     // Armed here and never by the prefetch, off the scene kind it already put on the store.
     armSceneRecords()
@@ -168,7 +170,8 @@ export async function startHangoutScene(
 
   // No usable prefetch — a retry, or an arm whose classifier failed, whose held failure goes
   // to the parking loop rather than being sent again.
-  const verdict = preset ?? (await classifyAction(description, prefetched?.attempt))
+  if (ready?.scene) loopState.sceneCall = null
+  const verdict = preset ?? snapshot.preset ?? (await classifyAction(description, prefetched?.attempt))
   // The classifier's failure modal was answered with "leave".
   if (!verdict) return
   if (runStale(run)) return
@@ -176,7 +179,7 @@ export async function startHangoutScene(
   if (!snapshot.preset) snapshot.preset = verdict
 
   const cast = await castHangout(charId, description, verdict, snapshot)
-  if (runStale(run)) return
+  if (!cast || runStale(run)) return
   armSceneRecords()
   // An opening, not a continuation: the hangout scene starts here.
   useGameStore.getState().logPlayerAction(cast.action, false)
@@ -203,8 +206,9 @@ async function castHangout(
   charId: string,
   description: string,
   verdict: Verdict,
-  snapshot: TurnSnapshot
-): Promise<{ cast: string[]; action: string }> {
+  snapshot: TurnSnapshot,
+  prefetch = false
+): Promise<{ cast: string[]; action: string } | null> {
   const { mentioned, actionType, inPublic, sceneLocation } = verdict
   const game = useGameStore.getState()
 
@@ -221,6 +225,7 @@ async function castHangout(
     meeting
   )
   const { cast, passerby } = composed
+  if (prefetch && castHasHeldReplies(cast)) return null
   const action = [description, ...composed.notes].join('\n')
 
   const kind = kindLabel(composed.scene)

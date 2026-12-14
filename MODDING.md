@@ -872,7 +872,9 @@ changes, so they are also suitable for `useSyncExternalStore`.
 Each subscription returns an unsubscribe function and fires only when its own projected value
 changes. Record subscriptions are scoped to the supplied id; another girl's record or another
 thread does not notify them. Feed order and held/future posts are preserved: use `postVisible`
-and `shownComments` for the same filtering the game applies. Roster ids are active girls by
+and `shownComments` for the same filtering the game applies. `useConversation` gives a
+thread as the phone shows it, leaving out messages not shown yet; `conversation` and
+`subscribeConversation` cover every message, a reply held for a later landing included. Roster ids are active girls by
 default; `{ alumni: true }` appends graduates, without duplicates, in their saved order.
 
 Before a playthrough loads, or after it is left, collections return `[]`, the player's picture
@@ -1306,6 +1308,22 @@ else names it.
 | Hook | Where the game asks | What a mod can do |
 | --- | --- | --- |
 | `prompts.dm` | `textingPrompt.ts` | Add lines to her DM prompt, and fields to its reply. `lead: true` puts those fields ahead of her messages, so they stream in first |
+| `openingLook` | `gameLoop.ts` | Stage part of an opening, using its written reply |
+| `slotInterlude` | `gameLoop.ts` (`beginSlot`) | Hold the slot opening on the finished slot’s landing with narration and choices |
+| `relaxLabel` | `slotActions.ts` | Replace the Relax row’s label, keeping its behavior |
+| `relaxLine` | `relax.ts` | Replace Relax’s narration; extra rows keep the default |
+| `relaxRows` | `GameView.tsx` | Add rows under Relax; each calls its handler, then runs the normal Relax flow |
+| `interludePreview` | `slotCrossing.ts` | Say, without writing anything, that the coming slot will be held on the finished one's look, so the boundary's curtain announces that slot (`{ at: 'from' }`) |
+| `hangoutCheck` | `textingLoop.ts` | Return false before the immediate-meetup classifier to skip the call and its result |
+| `readerBooked` | `textingLoop.ts` | Return true to treat the reader as booked in a slot: no unprompted invitation or occasion ask on its opening; plan reminders still come |
+| `asleepNow` | `textingLoop.ts` | Return true to mark a contact idle and hold the reply to the next landing |
+| `acceptLine` | `textingLoop.ts` | Return the reader's text for Yes on a meet-up footer, `mine` when the reader suggested it; undefined keeps "Sure". A worded Yes shows as read once sent |
+| `ownMeetupAsks` | `textingLoop.ts` | Return true to ask Yes/No before arming a reader-initiated meetup |
+| `warnBeforeMeetup` | `BunnyboardModal.tsx` | Return true to warn about a current class, assessment or shift before the phone's Yes |
+| `readReceipts` | `BunnyboardModal.tsx` | Return true to show sent, delivered and read ticks on outgoing text bubbles |
+| `chatListLights` | `BunnyboardModal.tsx` | Return true to show every contact's status light beside their name in the Chats list |
+| `statusWords` | `BunnyboardModal.tsx` | Return true to word a contact's thread header as Available, Busy or Idle, then where |
+| `chatsHeader` | `BunnyboardModal.tsx` | Draw beside the Chats title while the conversation list shows. Props: `theme` (`'day'` or `'night'`) |
 | `prompts['slot-posts']` | `slotIntroPrompt.ts` | Add lines about status posts, and fields to each post; `posters` names who may write a post a mod asks for outside the opening |
 | `prompts['slot-poster']` | `slotIntroPrompt.ts` | Add lines under each girl posting, by her name, given the slot the opening is for |
 | `prompts['slot-reach-outs']` | `slotIntroPrompt.ts` | Add lines under a girl texting first, and fields to her entry |
@@ -1560,7 +1578,7 @@ Where a branch goes:
 
 - `prompts.scene` adds context to cast and solo scenes, including continuations and closing requests.
 - `requests.scene`, `requests.dm`, `requests.ledger` and `requests['slot-intro']` extend a completed request in mod-list order. Preserve the request and schema fields received from earlier mods. DM hooks run for normal and regenerated replies because both use the same builder.
-- `slotSettled` receives the scene's starting state, the completed ledger and closing cast after bookkeeping, before clock advancement and the boundary save. It is synchronous so mod state is included in that save.
+- `slotSettled` receives the scene's starting state, the completed ledger and closing cast after bookkeeping, before clock advancement and the boundary save. It is synchronous so mod state is included in that save. A held late night's end calls it once more, with `lateNight` set; see Held landings and staged openings.
 - `slotStatusLines` adds lines to the slot's closing report, after what each girl took away from it, written with `memoryStatusLine` as the game writes its own. It is handed `nextSlot`, the global slot about to begin, and every mod that is on is asked, in list order.
 - `fileLatePost(post)` in `loop/feed.ts` files a post a mod wrote mid-slot, outside the slot's opening, the way the opening files its own: through `fileFeedPost`, so it can be held like any other. It leaves the slot's teaser and fill as they were drawn.
 - `sendLateText(charId, texts, { at?, run? })` in `textingLoop.ts` sends texts a mod wrote for a contact as her reaching out, mid-slot: at most three, the first marked as her reaching out, with the usual unread badge and notification, stamped with the slot or with `at`. It sends nothing, and answers `[]`, where her own reach-out would not land: no game is running or `run` has gone stale, he does not have her number, she has blocked him, or her invitation is still waiting. Otherwise it answers the texts' message ids in order, so a mod can hang something on the last. It saves nothing itself, the slot boundary's save records the texts, and `afterReachOut` does not fire for them.
@@ -1857,3 +1875,69 @@ and hints, and read/edit/export with a missing provider. No particular mod trait
 Built-in `ModDef` entries may declare `game`, using the same version-range syntax as `vxmod.json` (for example `game: ">=0.9.2 <0.10.0"`). Declare only versions the author supports; do not copy the current version into every mod automatically. This is the Venus University version, not the mod version or VE kit version.
 
 The Mods menu shows the supported range and running game version. Missing declarations are shown as not declared. Enabling a mod with undeclared or out-of-range support asks for confirmation. New Game, Continue and loading a saved game also warn for affected enabled mods; saved games use their recorded per-playthrough enrollment. Warnings are advisory and preserve switches and saved data. They do not claim that a declaration proves testing or that an old declaration means a mod is broken.
+
+### Held landings and staged openings
+
+`slotInterlude(ctx)` can hold the next landing with narration, choices and an optional
+`clock: 'late-night'`. Its context carries the two slots, semester and preceding ledger.
+`interludePreview(ctx)` is a pure prediction for the crossing and opening. A late-night hold
+settles its own texting ledger before the morning opens, then calls `slotSettled` once more
+with `lateNight: { from, to }`: `before` is the game before that ledger, on the evening's date
+and time, `ledger` is the night's texting ledger and `closingCast` is empty. A handler that
+files by the evening's slot, or reads the scene transcript, skips it when `lateNight` is set.
+While a late-night hold stands, `clock()` reads the evening it follows. `interludeNow()` reads
+the live hold and `chatClock()` reads the last landing open to texts. `messageShown`, `shownMessages` and `threadStartedBy` let callers use
+the same visibility and slot rules when reading messages.
+
+Use `relaxLabel` or `relaxLine` to change Relax's label or narration. `relaxRows` adds choices
+that run their handler before spending the slot on Relax. A held row may supply a `line` to
+play before it ends, or use `card: true` to draw a plan card.
+
+`openingLook({ date, time, reply })` stages a portion of an opening with an optional room,
+cast and `until` index. The `slot-intro` request exposes the preceding ledger. Mods can ask
+for lines with `speaker`, `text` and `emotion` fields using the shared `EMOTIONS` list. The
+ordinary opening still asks for narration. Staged dialogue is part of the opening.
+
+`hangoutCheck({ charId, startedBy, date, time })` returns false to skip the immediate meet-up classifier;
+`date` and `time` are the slot the meet-up would be for.
+Without a veto it runs as usual. Core skips the classifier on a held interlude.
+
+### Delayed DM replies
+
+`textWhileBusy({ charId, commitment })` opens a contact's composer during class or work.
+A reply is written when the reader sends the text and generally due at the next landing.
+
+`asleepNow({ charId, date, time, opening? })` marks a contact idle. Before contact deliveries,
+ordinary openings provide a snapshot with `weekend` and `homeContacts`: known contacts in
+their own rooms with no shift or plan with the reader. An idle reply is written immediately.
+Daytime replies arrive at the next landing. Replies to late-night texts arrive in the morning.
+The DM prompt state exposes `heldUntil`, `commitment`, `away` or `asleep` as appropriate.
+The slot that asked claims any held reply already written. Earlier questions quoted for context
+do not count again. Held and owed replies can propose later meet-ups without asking
+`hangoutCheck`. It still governs immediate meet-ups.
+
+When a held contact is in the cast as a scene starts, the hidden reply is dropped and their
+earlier texts are available in the scene. The next free opening rolls the contact's answer
+using their post-scene relationship. The opening's `owedReplies` list uses the regular
+reach-out mod fields and calls `afterReachOut` when it delivers a text. It adds no reach-out
+flag or cooldown. The reader can cancel the owed answer by texting the contact first.
+An owed answer or a plan reminder can carry love-life news in the same message. A held
+reply already written carries the plan reminder's Yes/No at delivery and leaves any new
+love-life topic for the first free opening. A separate later invitation waits behind that
+plan reminder.
+
+### Phone presentation and confirmations
+
+`readReceipts()` enables sent, delivered and read ticks. `statusWords()` adds Available,
+Busy or Idle to the thread header, and `chatListLights()` adds presence lights to Chats.
+`chatsHeader` can draw a control beside the Chats title.
+
+`ownMeetupAsks({ charId, description })` gives a reader-initiated meet-up a Yes/No footer.
+`readerCommitment(date, time)` (`renderer`) gives the reader's class, shift or plan in a slot, in that
+order, or null: `{ kind: 'class', name }`, `{ kind: 'shift', employer }` or `{ kind: 'plan', with }`,
+`with` naming everybody going. `readerBooked({ date, time })` returning true books the reader as a
+class or a shift does: nobody asks him out unprompted on that slot's opening and no occasion
+invitation comes, while a plan's attendees still send its reminder and reach-outs are unchanged.
+`warnBeforeMeetup()` enables the current commitment warning. `acceptLine({ charId, mine })`
+can supply the reader's Yes text. Lapsed reader-initiated meet-ups appear on
+`slotSettled.ownMeetupsLapsed`. `noteInThread` appends a quiet system note at a chosen slot.

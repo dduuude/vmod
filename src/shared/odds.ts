@@ -264,6 +264,11 @@ export const REACH_OUT_CHANCE = {
   friendly: 0.08
 } as const
 
+/** A contact's chance to answer after reading the message in a shared scene. */
+export const OWED_REPLY_CHANCE = {
+  lover: 1, devoted: 0.9, trusted: 0.75, friendly: 0.5, neutral: 0.25, annoyed: 0.1, hostile: 0
+} as const
+
 // ─── Casting ───────────────────────────────────────────────────────────────────
 
 /** Odds of running into somebody while anyone on the roster is still unmet; rolled as a scene is cast. */

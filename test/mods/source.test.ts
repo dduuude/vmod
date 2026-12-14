@@ -28,6 +28,26 @@ describe('parseSource', () => {
     expect(Object.isFrozen(parsed.source.mods[0].releases[0].approved)).toBe(true)
     expect(Object.isFrozen(parsed.source.mods[0].withdrawn?.[0])).toBe(true)
   })
+  it('keeps a newer release unavailable beside a usable one', () => {
+    for (const newer of [{ manifest: 2 }, { newField: true }]) {
+      const old = sourceRelease('hello-mod', '1.0.0')
+      const fresh = sourceRelease('hello-mod', '2.0.0')
+      const raw = sourceList(old, fresh)
+      Object.assign(fresh.manifest, newer)
+      const parsed = parseSource(raw)
+      expect(parsed.ok).toBe(true)
+      if (parsed.ok) {
+        expect(parsed.source.mods[0].releases).toEqual([old])
+        expect(parsed.source.mods[0].unavailable).toMatchObject([
+          { version: '2.0.0', reason: 'made for a newer game' }
+        ])
+      }
+      expect(parseSource(sourceList(old, fresh, fresh)).ok).toBe(false)
+      const bad = { ...fresh, manifest: { ...fresh.manifest, version: '3.0.0' } }
+      expect(parseSource(sourceList(old, bad)).ok).toBe(false)
+    }
+  })
+
   const refusals: [string, (json: any) => unknown][] = [
     ['non-object', () => []],
     [

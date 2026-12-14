@@ -5,17 +5,20 @@ import { appError, toAppError } from '@shared/errors'
 import { APPROVED_MOD_SOURCE } from '@shared/modSource'
 import type { FetchedModSource, ModSourceResult } from '@shared/modInstall'
 import {
+  newerReleaseIdentity,
   parseManifest,
   parseSource,
-  type Manifest,
-  type SourceMod,
-  type SourceRelease
+  type SourceMod
 } from '@vx/modkit/host/shared'
 import { redactUrl } from '../services/downloadService'
 import { getSettings, patchStoredSettings } from '../services/settingsService'
 
 export const MOD_SOURCE_MAX_BYTES = 2 * 1024 * 1024
 export const MOD_SOURCE_TIMEOUT_MS = 30_000
+const REPO_RELEASE_LIMIT = 20
+const REPO_MANIFEST_CONCURRENCY = 4
+const REPO_PAGE_SIZE = 100
+const REPO_PAGE_LIMIT = 3
 
 function fail(code: string, message: string): never {
   throw appError(code, message)
@@ -111,7 +114,7 @@ function manifestAddress(assets: readonly GitHubAsset[]): string | null {
 }
 
 /** Matches a release manifest to its unique downloadable zip. */
-function repoRelease(assets: readonly GitHubAsset[], manifest: Manifest): SourceRelease | null {
+function repoRelease(assets: readonly GitHubAsset[], manifest: { id: string; version: string }) {
   const zips = assets.filter((asset) => asset.name === `${manifest.id}-${manifest.version}.zip`)
   if (!zips.length) return null
   if (zips.length !== 1)
@@ -126,7 +129,6 @@ function repoRelease(assets: readonly GitHubAsset[], manifest: Manifest): Source
   }
   return {
     version: manifest.version,
-    manifest,
     zip: modSourceAddress(zip.browser_download_url),
     size: zip.size as number
   }
@@ -165,7 +167,12 @@ export class ModSourceReader {
    * the same listing would offer every mod twice.
    */
   readAll(customAddresses: readonly string[]): Promise<ModSourceResult[]> {
-    const seen = new Set<string>([this.approvedAddress()])
+    const seen = new Set<string>()
+    const approved = this.readResult(() => {
+      const address = this.approvedAddress()
+      seen.add(address)
+      return address
+    }, true)
     const custom = customAddresses.filter((address) => {
       let normalized: string
       try {
@@ -179,7 +186,7 @@ export class ModSourceReader {
       return true
     })
     return Promise.all([
-      this.readResult(() => this.approvedAddress(), true),
+      approved,
       ...custom.map((address) =>
         this.readResult(() => modSourceAddress(address), false)
       )
@@ -342,29 +349,51 @@ export class ModSourceReader {
   private async readRepo(address: string, owner: string, repo: string): Promise<FetchedModSource> {
     const read = this.reader()
     const mods = new Map<string, SourceMod>()
-    for (let page = 1; ; page++) {
+    const entries: { assets: GitHubAsset[]; manifestUrl: string }[] = []
+    for (let page = 1; page <= REPO_PAGE_LIMIT && entries.length < REPO_RELEASE_LIMIT; page++) {
       const { json } = await read(
-        `https://api.github.com/repos/${owner}/${repo}/releases?per_page=100&page=${page}`
+        `https://api.github.com/repos/${owner}/${repo}/releases?per_page=${REPO_PAGE_SIZE}&page=${page}`
       )
       if (!Array.isArray(json))
         fail('MOD_SOURCE_FORMAT', 'The GitHub releases response is not a list.')
+      // GitHub returns releases newest first. Skip drafts and releases without both assets.
       for (const raw of json) {
         const assets = stableAssets(raw)
         if (!assets) continue
         const manifestUrl = manifestAddress(assets)
         if (!manifestUrl) continue
-        const { json: manifestJson } = await read(modSourceAddress(manifestUrl))
-        const parsed = parseManifest(manifestJson)
-        if (!parsed.ok) fail('MOD_SOURCE_FORMAT', `GitHub release manifest: ${parsed.error}`)
-        const manifest = parsed.manifest
-        const release = repoRelease(assets, manifest)
-        if (!release) continue
-        const mod = mods.get(manifest.id) ?? { id: manifest.id, repo: address, releases: [] }
-        if (mod.releases.some((one) => one.version === manifest.version))
-          fail('MOD_SOURCE_FORMAT', `${manifest.id}@${manifest.version} is listed twice.`)
-        mods.set(manifest.id, { ...mod, releases: [...mod.releases, release] })
+        entries.push({ assets, manifestUrl })
+        if (entries.length === REPO_RELEASE_LIMIT) break
       }
-      if (json.length < 100) break
+      if (json.length < REPO_PAGE_SIZE) break
+    }
+    for (let at = 0; at < entries.length; at += REPO_MANIFEST_CONCURRENCY) {
+      const batch = entries.slice(at, at + REPO_MANIFEST_CONCURRENCY)
+      const releases = await Promise.all(batch.map(async ({ assets, manifestUrl }) => {
+        const { json } = await read(modSourceAddress(manifestUrl))
+        const parsed = parseManifest(json)
+        const identity = parsed.ok ? parsed.manifest : newerReleaseIdentity(json, parsed.error)
+        if (!identity) fail('MOD_SOURCE_FORMAT', `GitHub release manifest: ${!parsed.ok && parsed.error}`)
+        const release = repoRelease(assets, identity)
+        if (!release) {
+          fail('MOD_SOURCE_FORMAT', `GitHub release manifest has no matching zip for ${identity.id}@${identity.version}.`)
+        }
+        return { identity, release, parsed }
+      }))
+      for (const { identity: { id, version }, release, parsed } of releases) {
+        const mod = mods.get(id) ?? { id, repo: address, releases: [] }
+        if (mod.releases.some((one) => one.version === version) ||
+            mod.unavailable?.some((one) => one.version === version))
+          fail('MOD_SOURCE_FORMAT', `${id}@${version} is listed twice.`)
+        if (parsed.ok) {
+          mods.set(id, { ...mod, releases: [...mod.releases, { ...release, manifest: parsed.manifest }] })
+        } else {
+          mods.set(id, {
+            ...mod,
+            unavailable: [...(mod.unavailable ?? []), { ...release, reason: 'made for a newer game' }]
+          })
+        }
+      }
     }
     return {
       url: address,

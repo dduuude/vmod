@@ -237,3 +237,63 @@ it('answers nothing for an id that is only an inherited key', () => {
     expect(readers.profileImageUrl(id)).toBeUndefined()
   }
 })
+
+it('hands a component the thread as the phone shows it, and a plain read every message', () => {
+  game.setState({ chatShownThrough: { date: 0, time: 0 }, bunnyboard: { ...state().bunnyboard, conversations: {
+    ...state().bunnyboard.conversations,
+    a: { messages: [...state().bunnyboard.conversations.a.messages, { id: 'later', text: 'Tonight?', sender: 'contact', date: 0, time: 1 }] }
+  } } as never })
+  expect(readers.conversation('a')!.messages.map(message => message.id)).toEqual(['m', 'later'])
+  const shown = readers.useConversation('a')
+  expect(shown!.messages.map(message => message.id)).toEqual(['m'])
+  expect(readers.useConversation('a')).toBe(shown)
+
+  game.setState({ chatShownThrough: { date: 0, time: 1 } })
+  expect(readers.useConversation('a')!.messages.map(message => message.id)).toEqual(['m', 'later'])
+})
+
+it('reads a held late night as the evening it follows, and notifies as the hold comes and goes', () => {
+  game.setState({ date: 15, time: 0 })
+  const changed = vi.fn(), stop = readers.subscribeClock(changed)
+  const now = { from: { date: 14, time: 1 }, to: { date: 15, time: 0 }, semesterIndex: 0, ledger: null, owner: 'night' }
+  game.setState({ interlude: { now: { ...now, clock: 'late-night' }, interlude: { lines: [], rows: [] }, pick: () => {} } as never })
+  expect(readers.clock()).toMatchObject({ date: 14, time: 1 })
+  game.setState({ interlude: { now, interlude: { lines: [], rows: [] }, pick: () => {} } as never })
+  expect(readers.clock()).toMatchObject({ date: 15, time: 0 })
+  game.setState({ interlude: null })
+  expect(readers.clock()).toMatchObject({ date: 15, time: 0 })
+  expect(changed).toHaveBeenCalledTimes(2)
+  stop()
+})
+
+it('reads the reader\'s class, then his shift, then his plan, and nothing on a free slot', async () => {
+  const { slotOf } = await import('@shared/classes')
+  const { jobDefOf, newJobState, shiftSlotOf } = await import('@shared/jobs')
+  const { shiftWeekdayOf } = await import('../../src/renderer/prompts/gameDate')
+  game.setState({ date: 7, time: 0, events: [], job: null, playerSchedule: {} })
+  expect(readers.readerCommitment(7, 0)).toBeNull()
+
+  game.setState({ events: [{ id: 'e1', date: 7, time: 0, title: 'Dinner', description: 'Dinner.', charIds: ['a', 'b'], madeOn: { date: 6, time: 1 } }] })
+  expect(readers.readerCommitment(7, 0)).toEqual({ kind: 'plan', with: ['a', 'b'] })
+
+  game.setState({ job: newJobState('fast_eats', [shiftSlotOf(shiftWeekdayOf(7), 0)], 0) })
+  expect(readers.readerCommitment(7, 0)).toEqual({ kind: 'shift', employer: jobDefOf('fast_eats')!.employer })
+
+  game.setState({ playerSchedule: { [slotOf(0, 0)]: 'BIO 210' } })
+  expect(readers.readerCommitment(7, 0)).toEqual({ kind: 'class', name: 'BIO 210' })
+  expect(readers.readerCommitment(7, 1)).toBeNull()
+
+  game.setState({ playthroughId: null })
+  expect(readers.readerCommitment(7, 0)).toBeNull()
+})
+
+it('reads the chat clock as a detached copy of its fields', () => {
+  game.setState({ playthroughId: 'p', date: 12, time: 0, chatShownThrough: { date: 10, time: 1 } })
+  const clock = readers.chatClock()!
+  expect(clock).toEqual({ date: 10, time: 1 })
+  expect(() => { (clock as { date: number }).date = 22 }).toThrow()
+  expect(game.getState().chatShownThrough).toEqual({ date: 10, time: 1 })
+  // With no opened slot, it is the store's clock fields, never the store.
+  game.setState({ chatShownThrough: null })
+  expect(readers.chatClock()).toEqual({ date: 12, time: 0 })
+})
