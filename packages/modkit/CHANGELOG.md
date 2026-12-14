@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Installed releases can only be replaced from their recorded source. Shared new requirements use
+  the approved list first, then custom sources in settings order among qualifying requesters.
+- Lists and repo sources keep newer manifests as unavailable release metadata alongside usable releases.
+- Repo sources check at most the newest 20 eligible releases, with four manifest reads at a time.
+- An invalid development source override refuses the approved list independently of custom sources.
+
 - `sendLateText` sends a contact's texts as her reaching out, mid-slot, and answers their message ids.
 - `comfyModelFiles` lists a ComfyUI model folder's files, from the game's install or the player's own server.
 - `readerPictureAction` adds an action beside the reader’s avatar and can open its native crop panel.
