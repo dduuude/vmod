@@ -342,6 +342,14 @@ export function ModsModal({ theme, onClose, inGame = false, warn }: ModsModalPro
                     Not running this session: {mod.message}
                   </span>
                 </span>
+                {panel.desktop && !mod.dev && <div className="vu-mods-row-actions">
+                  <div className="vu-mods-actions">
+                    {panel.parts.some((entry) => entry.id === mod.id)
+                      ? <ModAction disabled={Boolean(panel.busy)} onClick={() => panel.undo(mod.id)}>Undo</ModAction>
+                      : <ModAction disabled={Boolean(panel.busy)} onClick={() => panel.plan({ kind: 'remove', id: mod.id }, mod.id)}>Remove</ModAction>}
+                  </div>
+                  <ModRowError panel={panel} id={mod.id} />
+                </div>}
               </li>
             ))}
           </ul>

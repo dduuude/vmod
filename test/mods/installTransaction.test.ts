@@ -359,11 +359,29 @@ describe('removal and withdrawal', () => {
   })
 
   it('checks a library an undone removal brings back', async () => {
+    await put(sourceManifest('base', '1.0.0', { library: true, exports: [] }))
     await put(sourceManifest('base', '2.0.0', { library: true, exports: [] }))
+    await writeFile(join(root, 'base', '2.0.0', INACTIVE_RELEASE), '')
     await put(sourceManifest('lib', '1.0.0', { library: true, exports: [], requires: { base: '^1.0.0' } }))
     await put(sourceManifest('hello-mod', '1.0.0', { requires: { lib: '*' } }))
-    await writeFile(join(root, 'pending.json'), JSON.stringify({ pending: 1, current: {}, remove: ['hello-mod', 'lib'] }))
+    await writeFile(join(root, 'pending.json'), JSON.stringify({ pending: 1, current: { base: '2.0.0' }, remove: ['hello-mod', 'lib'] }))
     await expect(service().undo('hello-mod')).rejects.toMatchObject({ code: 'MOD_UNDO_REQUIRED', message: expect.stringContaining('base') })
+  })
+
+  it('removes a folder the loader lists without a version', async () => {
+    await put(sourceManifest('hello-mod', '1.0.0'))
+    await writeFile(join(root, 'hello-mod', 'current'), '9.9.9\n')
+    const installer = service()
+    expect(await installer.plan({ kind: 'remove', id: 'hello-mod' })).toEqual({ kind: 'remove', id: 'hello-mod', orphaned: [] })
+    expect((await installer.remove('hello-mod')).remove).toEqual(['hello-mod'])
+    applyPending(root)
+    expect(existsSync(join(root, 'hello-mod'))).toBe(false)
+  })
+
+  it('undoes the removal of a mod already missing a requirement', async () => {
+    await put(sourceManifest('hello-mod', '1.0.0', { requires: { gone: '^1.0.0' } }))
+    await writeFile(join(root, 'pending.json'), JSON.stringify({ pending: 1, current: {}, remove: ['hello-mod'] }))
+    expect((await service().undo('hello-mod')).remove).toEqual([])
   })
 
   it('refuses an undo that would leave two mods requiring each other', async () => {
