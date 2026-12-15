@@ -18,7 +18,8 @@ import { ModInvocations } from './invoke'
 import { ModInstaller } from './installer'
 import { isModId, isModVersion, isRecord } from './installFiles'
 import { applyPending } from './pending'
-import { addModSource, modSourceReader, readModSources, removeModSource } from './sources'
+import { addModSource, modSourceReader, readModSources, removeModSource, sourceToAdd } from './sources'
+import { askAddSource, askAllowUnreviewedMain } from './trustDialogs'
 import { installedModInfo, ModUpdateCheck, pendingModDetails, updateCount } from './updateStatus'
 
 /**
@@ -321,11 +322,21 @@ export function registerModIpc(handle: Handle): void {
   handle('mods:undoAll', () => changingPending(installer.undoAll()))
   handle('mods:goBack', (_event, id: string, version: string) => changingPending(rollbackMod(id, version)))
   handle('mods:installed', () => installedForScreen())
-  handle('mods:addSource', (_event, address: unknown) => addModSource(address))
+  // Main asks the player before a source is added or unreviewed main code is turned on: the window
+  // runs mods' renderer code, so its word alone cannot widen what the game trusts.
+  handle('mods:addSource', async (event, address: unknown) => {
+    const source = await sourceToAdd(address)
+    if (source === undefined) return true
+    if (!await askAddSource(event, source)) return false
+    await addModSource(source)
+    return true
+  })
   handle('mods:removeSource', (_event, address: unknown) => removeModSource(address))
-  handle('mods:setAllowUnreviewedMain', async (_event, on: unknown) => {
+  handle('mods:setAllowUnreviewedMain', async (event, on: unknown) => {
     if (typeof on !== 'boolean') throw appError('MOD_TRUST_SETTING', 'Choose whether to allow unreviewed main code.')
+    if (on && !loaderSettings().allowUnreviewedMain && !await askAllowUnreviewedMain(event)) return false
     await patchStoredSettings((settings) => ({ ...settings, allowUnreviewedMain: on }))
+    return true
   })
   handle('mods:image', (_event, source: unknown, url: unknown) =>
     modSourceReader.readImage(installer.latestSources, source, url)

@@ -14,8 +14,6 @@ function dataOf<T>(result: Result<T>): T {
 
 type Question =
   | { kind: 'plan'; key: string; plan: ModPlan }
-  | { kind: 'source'; address: string; added: () => void }
-  | { kind: 'trust' }
   | { kind: 'restart' }
 
 export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notice' = 'screen') {
@@ -28,7 +26,6 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
   const [pending, setPending] = useState<PendingModDetails | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
   const [orphaned, setOrphaned] = useState<readonly string[]>([])
-  const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const active = useRef(false)
   const [checking, setChecking] = useState(desktop && surface === 'screen')
@@ -93,20 +90,21 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
     return unsubscribe
   }, [desktop, surface])
 
+  // Main asks the player about both of these in its own dialog.
   function askSource(address: string, added: () => void): void {
-    if (address.trim()) setQuestion({ kind: 'source', address: address.trim(), added })
+    if (!address.trim()) return
+    void run('sources', async () => {
+      if (!dataOf(await window.api.mods.addSource(address.trim()))) return
+      added()
+      await useSettingsStore.getState().load()
+      await refresh()
+    })
   }
 
   function setTrust(on: boolean): void {
-    if (on) {
-      setAccepted(false)
-      setQuestion({ kind: 'trust' })
-    } else {
-      void run('sources', async () => {
-        dataOf(await window.api.mods.setAllowUnreviewedMain(false))
-        await useSettingsStore.getState().load()
-      })
-    }
+    void run('sources', async () => {
+      if (dataOf(await window.api.mods.setAllowUnreviewedMain(on))) await useSettingsStore.getState().load()
+    })
   }
 
   function removeSource(address: string): void {
@@ -131,7 +129,7 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
   }
 
   function confirm(): void {
-    if (!question || (question.kind === 'trust' && !accepted)) return
+    if (!question) return
     setQuestion(null)
     if (question.kind === 'plan') {
       const action = question.plan
@@ -139,18 +137,6 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
         ? window.api.mods.install(action)
         : action.kind === 'remove' ? window.api.mods.remove(action.id, orphaned)
           : window.api.mods.goBack(action.id, action.version), action.kind === 'install' ? action : undefined)
-    } else if (question.kind === 'source') {
-      void run('sources', async () => {
-        dataOf(await window.api.mods.addSource(question.address))
-        question.added()
-        await useSettingsStore.getState().load()
-        await refresh()
-      })
-    } else if (question.kind === 'trust') {
-      void run('sources', async () => {
-        dataOf(await window.api.mods.setAllowUnreviewedMain(true))
-        await useSettingsStore.getState().load()
-      })
     } else {
       void run('pending', async () => { dataOf(await window.api.mods.restart()) })
     }
@@ -182,7 +168,7 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
   return {
     desktop, sources, checkedAt, customSources, allowMain, installed, pending, checking, error, busy, progress, activePlan, updates, downloads,
     parts: pendingChangeParts(pending, installed, sources),
-    question, orphaned, setOrphaned, accepted, setAccepted, confirm, cancel: () => setQuestion(null),
+    question, orphaned, setOrphaned, confirm, cancel: () => setQuestion(null),
     plan, refresh, reread: readDisk, updateAll, nameOf, planParts, askSource, setTrust, removeSource, restart,
     devFoldersChanged: pending?.devFoldersChanged === true,
     undoAll: () => changePending('pending', () => window.api.mods.undoAll()),

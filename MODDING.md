@@ -1140,7 +1140,9 @@ a deadline. Repo answers are cached for the session; custom approval blocks are 
 `VU_MOD_SOURCE` replaces the approved list only in development and may then name a `file:` URL.
 Custom addresses are kept in main-written `Settings.modSources`; ordinary settings patches
 preserve this field. `readModSources()` returns the approved result followed by each custom
-source's listing or refusal in settings order.
+source's listing or refusal in settings order. `mods:addSource` and turning on
+`allowUnreviewedMain` (`mods:setAllowUnreviewedMain`) each ask the player in a main-process
+dialog first, so a script in the window cannot add a source or allow unreviewed main code by itself.
 
 Main recomputes install plans from the current source and dependency snapshots before it
 downloads anything. Release archives must match the listed manifest and any pinned hash.

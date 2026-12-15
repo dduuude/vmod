@@ -443,6 +443,15 @@ function storedSources(value: unknown): string[] {
 export async function modSources(): Promise<string[]> {
   return storedSources((await getSettings()).modSources)
 }
+/**
+ * The address to add, canonical; undefined when there is nothing to add: the approved list, or a
+ * source already stored. Refuses an address that is not one.
+ */
+export async function sourceToAdd(address: unknown): Promise<string | undefined> {
+  const source = customAddress(address, true)
+  if (!source || storedSources((await getSettings()).modSources).includes(source)) return undefined
+  return source
+}
 export async function addModSource(address: unknown): Promise<void> {
   const source = customAddress(address, true)
   if (!source) return
