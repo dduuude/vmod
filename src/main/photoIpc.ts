@@ -122,17 +122,10 @@ export function photoInvocations(): Record<string, InvokeHandler> {
   }
   registerPhotoBackup()
   sweepAllPhotos()
-  // Gemini's answers go to the app log only, where a photo that came out wrong can be traced.
-  handle('scene-photo', async (event, call: ScenePhotoCall) => {
-    const answer = await completeModStructured(scenePhotoRequest(call), event.signal)
-    console.log('[photo] scene photo answer:', JSON.stringify(answer))
-    return answer
-  })
-  handle('aftermath-photo', async (event, call: AftermathPhotoCall) => {
-    const answer = await completeModStructured(aftermathPhotoRequest(call), event.signal)
-    console.log('[photo] aftermath photo answer:', JSON.stringify(answer))
-    return answer
-  })
+  handle('scene-photo', (event, call: ScenePhotoCall) =>
+    completeModStructured(scenePhotoRequest(call), event.signal))
+  handle('aftermath-photo', (event, call: AftermathPhotoCall) =>
+    completeModStructured(aftermathPhotoRequest(call), event.signal))
   handle('player-look', (_event, pid: string) => readPlayerLook(pid))
   handle('save-player-look', (_event, pid: string, look: unknown) => savePlayerLook(pid, look))
   handle('read-portrait', (_event, pid: string) => readPlayerPortrait(pid))

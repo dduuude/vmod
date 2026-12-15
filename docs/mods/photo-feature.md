@@ -257,7 +257,8 @@ redrawn with a new one.
 If a photo stays PNG while WebP is on, look in `data/app.log` for a `[photo] kept ... as PNG:` line.
 
 If a photo leaves out a pose or a gesture her sentence asked for, look in `data/app.log` for a
-`[photo] no tags read for` line: it names the photo's sentence, which helps widen what the mod reads.
+`[photo] no tags read for` line: it names the part of her sentence the mod could not read, the pose
+or the gesture.
 
 ## 1.10.0
 

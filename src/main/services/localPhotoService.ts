@@ -492,7 +492,7 @@ async function soloPhoto(
     : withAftermathTags(buildPhotoPrompt(await withBodySetting(sceneDressed(character, shot, tier)), tier, photoPrompt), shot, tier)
   if (!overrides.prompts) {
     const unread = unreadPhotoParts(photoPrompt, tier)
-    if (unread.length > 0) console.log(`[photo] no tags read for ${unread.join(' or ')}: "${photoPrompt}"`)
+    if (unread.length > 0) console.log(`[photo] no tags read for ${unread.join(' or ')}`)
   }
 
   // A new photo takes its shape off its prompt; a redraw keeps the one asked for, or the
