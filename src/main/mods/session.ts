@@ -185,12 +185,13 @@ async function readKnown(): Promise<KnownFile | null> {
 
 /**
  * The offer to bring across the mods this build no longer has, from this start's record and the
- * approved list read now. `null` where nothing is missing, or the list could not be read: nothing is
- * shown, and the next start asks again.
+ * approved list read now. `null` where nothing is missing, the list could not be read or another copy
+ * of the game holds the mods: nothing is shown, and the next start asks again.
  */
 async function modMigration(): Promise<MigrationOffer | null> {
   const start = await startRecord
-  if (!start) return null
+  // A second copy of the game could install nothing it offered; the copy holding the mods asks.
+  if (!start || !ownsMods) return null
   const known = await knownWrite(readKnown)
   const pending = await installer.pending().catch(() => null)
   const present = new Set([
