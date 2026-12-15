@@ -946,8 +946,9 @@ a picture that landed, replies filed while the phone is open. It is not a safe-p
 a scene it writes at once, whatever else is still out; in a scene it writes the reader's last turn,
 the point a reload lands on. While the scene is not at his turn (a line playing, a reply
 streaming, its ending being written), or while a held landing such as a late night is up, it
-writes nothing and answers `deferred`: the loop's own next save carries the change, since every save is taken from the game as it stands. It answers
-`written` once the save is on disk.
+writes nothing and answers `deferred`. In a scene, the loop's next save carries the change. During
+a held landing, the morning's save does: a load before the morning lands back on the night without
+it, as it does for the rest of the night. It answers `written` once the save is on disk.
 
 A mod adds to two lists the game owns, so that everything that reads them sees what it added:
 
