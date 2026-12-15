@@ -1,5 +1,5 @@
 import type {ModDef} from '@vx/modkit/shared'
-const mod:ModDef={id:'study-room',name:'Study Together',author: 'Maestro Leeds',version:'0.1.0', game: '0.9.2',hooks: [
+const mod:ModDef={id:'study-room',name:'Study Together',author: 'Maestro Leeds',version:'0.1.0', game: '>=0.9.2 <=0.9.3',hooks: [
     'saveField',
     'renderer:setSceneSuggestionsPaused',
     'renderer:subscribeSceneTurns',

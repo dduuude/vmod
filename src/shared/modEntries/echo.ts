@@ -1,7 +1,7 @@
 import type { ModDef } from '@vx/modkit/shared'
 import { ECHO_BREAKTHROUGH_OPTION } from '../echoBreakthrough'
 const mod: ModDef = {
-  id: 'echo', name: 'Echo', author: 'Maestro Leeds', version: '0.14.2', game: '0.9.2', scope: 'anytime', defaultOn: false,
+  id: 'echo', name: 'Echo', author: 'Maestro Leeds', version: '0.14.2', game: '>=0.9.2 <=0.9.3', scope: 'anytime', defaultOn: false,
   blurb: 'Named ethereal companions shaped by character profiles, with matching and competing bonds. API artwork downloads a background-removal model on first use.',
   offNote: 'Keeps your Echo choices, type lock and artwork; hides companions and disables affinity effects.',
   options: [{id:'megaten-art',label:'Local Megaten artwork',default:false,

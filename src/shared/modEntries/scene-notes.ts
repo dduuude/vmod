@@ -1,6 +1,6 @@
 import type { ModDef } from '@vx/modkit/shared'
 const mod: ModDef = {
-  id: 'scene-notes', name: 'Scene Notes', author: 'Maestro Leeds', version: '0.1.0', game: '0.9.2',
+  id: 'scene-notes', name: 'Scene Notes', author: 'Maestro Leeds', version: '0.1.0', game: '>=0.9.2 <=0.9.3',
   library: true, scope: 'anytime', defaultOn: true,
   hooks: [
     'gameModals',
