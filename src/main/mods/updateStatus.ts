@@ -141,9 +141,10 @@ export class ModUpdateCheck {
   }
 }
 
+/** The updates offered by the sources that read; one that failed hides only its own. */
 export function updateCount(
   installed: readonly InstalledModInfo[], results: readonly ModSourceResult[],
   pending: PendingModChanges, allowMain: boolean
 ): number {
-  return results.some((row) => !row.ok) ? 0 : modUpdates(installed, results, pending, allowMain).filter((row) => row.offer).length
+  return modUpdates(installed, results, pending, allowMain).filter((row) => row.offer).length
 }

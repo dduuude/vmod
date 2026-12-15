@@ -1140,13 +1140,16 @@ a deadline. Repo answers are cached for the session; custom approval blocks are 
 `VU_MOD_SOURCE` replaces the approved list only in development and may then name a `file:` URL.
 Custom addresses are kept in main-written `Settings.modSources`; ordinary settings patches
 preserve this field. `readModSources()` returns the approved result followed by each custom
-source's listing or refusal in settings order.
+source's listing or refusal in settings order. `mods:addSource` and turning on
+`allowUnreviewedMain` (`mods:setAllowUnreviewedMain`) each ask the player in a main-process
+dialog first, so a script in the window cannot add a source or allow unreviewed main code by itself.
 
 Main recomputes install plans from the current source and dependency snapshots before it
 downloads anything. Release archives must match the listed manifest and any pinned hash.
 Verified copies are unpacked under the mods directory and activated through `pending.json`
 on restart. Removals and rollbacks also go through that journal. Startup replays it before
-the loader even on safe starts. Older copies are kept through the first successful normal
+the loader even on safe starts. A running copy holds `data/mods/session.lock`; a second copy
+started on the same data folder skips the replay, loads the mods as they are and refuses changes. Older copies are kept through the first successful normal
 mod boot, then scheduled for cleanup on the following start. The approved list can withdraw
 a release and clear its recorded approval while leaving its installed files in place.
 

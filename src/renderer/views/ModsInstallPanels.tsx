@@ -109,12 +109,6 @@ export function ModsInstallQuestion({ panel, theme }: { panel: ModInstallerPanel
   const question = panel.question
   if (!question) return null
   const shared = { theme, onConfirm: panel.confirm, onCancel: panel.cancel, cancelText: 'Cancel' }
-  if (question.kind === 'source') return <ConfirmModal {...shared} id="mods-add-source-warning" title="Add this source?" confirmText="Add"
-    message={[question.address, 'Mods from this source are not reviewed by Venus Extracurriculars. Install only from people you trust.']} />
-  if (question.kind === 'trust') return <ConfirmModal {...shared} id="mods-trust-warning" title="Allow unreviewed main code?" confirmText="Turn on"
-    message={['Unreviewed main code can read your files and your API key, and do anything your account can.', 'Changes apply at the next start.']}
-    aside={<CheckField id="mods-trust-accept" label="I understand what unreviewed main code can do" checked={panel.accepted} onChange={panel.setAccepted} />}
-    confirmDisabled={!panel.accepted} />
   if (question.kind === 'restart') return <ConfirmModal {...shared} id="mods-restart-warning" title="Restart the game?"
     confirmText="Restart" message="Restarting ends the game you’re in. Save before you restart." />
 

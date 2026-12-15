@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ModPlanRequest, ModUpdateStatus } from '@shared/modInstall'
 import type { PlaythroughRecord } from '@shared/types'
-import { listedReleases } from '@shared/modUpdates'
+import { isReviewedSource, listedReleases } from '@shared/modUpdates'
 import { isWebBuild } from '../platform'
 import { useModSessionStore } from './modSessionStore'
 import { useSettingsStore } from './settingsStore'
@@ -51,7 +51,9 @@ export async function confirmMissingModInstall(record: Pick<PlaythroughRecord, '
     .map((id): MissingMod => {
       const releases = listedReleases(id, state.status.sources, allowMain).filter((item) => !item.release.manifest.library)
       const installable = releases.filter((item) => !item.problem)
-      const offer = installable.find((item) => item.release.version === record.modVersions?.[id]) ?? installable[0]
+      // The version the save recorded, else the approved list's newest before any custom source's.
+      const offer = installable.find((item) => item.release.version === record.modVersions?.[id])
+        ?? installable.find((item) => isReviewedSource(item.source)) ?? installable[0]
       return {
         id, name: releases[0]?.release.manifest.name ?? id,
         install: offer ? { kind: 'install', mods: { [id]: { version: offer.release.version, source: offer.source.url } } } : undefined

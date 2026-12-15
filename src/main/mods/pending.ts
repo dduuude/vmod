@@ -189,9 +189,12 @@ function lstatMarker(root: string, id: string, version: string): boolean {
   return readModText(modPath(root, id, version, INACTIVE_RELEASE)) !== undefined
 }
 
-/** Cancels the journal and discards only unpublished release folders and installer scratch. */
-export async function undoAllPending(root: string): Promise<PendingModChanges> {
-  readPending(root)
+/**
+ * Cancels the journal and discards only unpublished release folders and installer scratch.
+ * A journal that cannot be read is refused unless `discardUnreadable` says to drop it as well.
+ */
+export async function undoAllPending(root: string, discardUnreadable = false): Promise<PendingModChanges> {
+  if (!discardUnreadable) readPending(root)
   const staging = modPath(root, STAGING_FOLDER)
   const paths: string[] = []
   const touched = new Set<string>()

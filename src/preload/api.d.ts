@@ -146,11 +146,15 @@ export interface VenusUniversityApi {
     onDevChanged: (listener: (change: { id: string; kind: 'renderer' | 'main' }) => void) => () => void
     pending: () => Promise<Result<PendingModDetails>>
     undoAll: () => Promise<Result<PendingModChanges>>
+    /** Undo all, for a `pending.json` this game cannot read. */
+    discardPending: () => Promise<Result<PendingModChanges>>
     goBack: (id: string, version: string) => Promise<Result<PendingModChanges>>
     installed: () => Promise<Result<InstalledModInfo[]>>
-    addSource: (address: string) => Promise<Result<void>>
+    /** Asks the player in a main-process dialog; false when they cancel. True too when the list already holds it. */
+    addSource: (address: string) => Promise<Result<boolean>>
     removeSource: (address: string) => Promise<Result<void>>
-    setAllowUnreviewedMain: (on: boolean) => Promise<Result<void>>
+    /** Turning on asks the player in a main-process dialog; false when they cancel. */
+    setAllowUnreviewedMain: (on: boolean) => Promise<Result<boolean>>
     image: (source: string, url: string) => Promise<Result<string>>
     updateStatus: () => Promise<Result<ModUpdateStatus>>
     onUpdatesChanged: (listener: (status: ModUpdateStatus) => void) => () => void

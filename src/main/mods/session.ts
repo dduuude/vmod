@@ -21,7 +21,9 @@ import { ModInvocations } from './invoke'
 import { ModInstaller } from './installer'
 import { isModId, isModVersion, isRecord } from './installFiles'
 import { applyPending } from './pending'
-import { addModSource, modSourceReader, readModSources, removeModSource } from './sources'
+import { addModSource, modSourceReader, readModSources, removeModSource, sourceToAdd } from './sources'
+import { askAddSource, askAllowUnreviewedMain } from './trustDialogs'
+import { releaseModLock, takeModLock } from './sessionLock'
 import { installedModInfo, ModUpdateCheck, pendingModDetails, updateCount } from './updateStatus'
 
 /**
@@ -46,11 +48,14 @@ const installer = new ModInstaller({
   dev: () => Object.fromEntries(modSession().mods.flatMap((row) =>
     row.dev && row.manifest ? [[row.id, row.manifest]] : [])),
   allowUnreviewedMain: () => loaderSettings().allowUnreviewedMain,
-  readSources: readModSources
+  readSources: readModSources,
+  ownsMods: () => ownsMods
 })
 const modCheck = new ModUpdateCheck(getModsDirPath, () => modSourceReader.approvedAddress())
 let bootConfirmed = false
 let pendingReplayFailed = false
+/** Whether this copy holds the mods folder's lock; a second copy on the same data folder does not. */
+let ownsMods = true
 
 /**
  * Holds a loader run as the session's, and makes the installed part of `MODS` what its table carries,
@@ -103,7 +108,11 @@ function devFoldersChanged(): boolean {
 /** Replays installer changes before loading mods, even on a safe start. */
 export function startModSession(): void {
   bootConfirmed = false
-  pendingReplayFailed = !applyPending(getModsDirPath())
+  releaseModLock()
+  ownsMods = takeModLock(getModsDirPath())
+  // A second copy loads the mods as they are and leaves the pending changes to the copy that made them.
+  if (!ownsMods) console.warn('[mods] another copy of the game is using data/mods; its pending changes are left to it')
+  pendingReplayFailed = ownsMods && !applyPending(getModsDirPath())
   const { devFolders, allowUnreviewedMain } = loaderSettings()
   startDevFolders = devFolders
   holdStartupStatus(loadMods({
@@ -293,6 +302,7 @@ export function dropModInvokes(owner: number): void {
 
 /** Serves `vxmod://`, and watches the developer folders. Must run after `ready`. */
 export function handleModSession(): void {
+  app.on('will-quit', releaseModLock)
   handleModProtocol({
     served: () => result?.served ?? new Map(),
     routes: () => result?.routes ?? new Map(),
@@ -419,17 +429,35 @@ export function registerModIpc(handle: Handle): void {
     const status = modCheck.status()
     return { ...status, count: await countModUpdates(status.sources) }
   })
-  handle('mods:pending', async () => ({
-    ...pendingModDetails(getModsDirPath(), await installer.pending()), devFoldersChanged: devFoldersChanged()
-  }))
+  handle('mods:pending', async () => {
+    let pending: PendingModChanges
+    try {
+      pending = await installer.pending()
+    } catch (err) {
+      if (toAppError(err).code !== 'MOD_PENDING_FORMAT') throw err
+      return { pending: 1, current: {}, remove: [], staged: {}, unreadable: true, devFoldersChanged: devFoldersChanged() }
+    }
+    return { ...pendingModDetails(getModsDirPath(), pending), devFoldersChanged: devFoldersChanged() }
+  })
   handle('mods:undoAll', () => changingPending(installer.undoAll()))
+  handle('mods:discardPending', () => changingPending(installer.discardPending()))
   handle('mods:goBack', (_event, id: string, version: string) => changingPending(rollbackMod(id, version)))
   handle('mods:installed', () => installedForScreen())
-  handle('mods:addSource', (_event, address: unknown) => addModSource(address))
+  // Main asks the player before a source is added or unreviewed main code is turned on: the window
+  // runs mods' renderer code, so its word alone cannot widen what the game trusts.
+  handle('mods:addSource', async (event, address: unknown) => {
+    const source = await sourceToAdd(address)
+    if (source === undefined) return true
+    if (!await askAddSource(event, source)) return false
+    await addModSource(source)
+    return true
+  })
   handle('mods:removeSource', (_event, address: unknown) => removeModSource(address))
-  handle('mods:setAllowUnreviewedMain', async (_event, on: unknown) => {
+  handle('mods:setAllowUnreviewedMain', async (event, on: unknown) => {
     if (typeof on !== 'boolean') throw appError('MOD_TRUST_SETTING', 'Choose whether to allow unreviewed main code.')
+    if (on && !loaderSettings().allowUnreviewedMain && !await askAllowUnreviewedMain(event)) return false
     await patchStoredSettings((settings) => ({ ...settings, allowUnreviewedMain: on }))
+    return true
   })
   handle('mods:image', (_event, source: unknown, url: unknown) =>
     modSourceReader.readImage(installer.latestSources, source, url)
@@ -467,6 +495,8 @@ export function registerModIpc(handle: Handle): void {
   })
   handle('mods:restart', async () => {
     await installer.idle()
+    // Given up first: the copy relaunched may start before this one has gone, and must replay.
+    releaseModLock()
     app.relaunch()
     app.exit(0)
   })

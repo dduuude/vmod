@@ -42,6 +42,8 @@ export interface PendingModDetails extends PendingModChanges {
   readonly staged: Readonly<Record<string, { readonly name: string; readonly library?: boolean }>>
   /** Whether the developer folders now differ from those this session started with. */
   readonly devFoldersChanged?: boolean
+  /** Set when `pending.json` cannot be read: then nothing else is pending, and it can only be discarded. */
+  readonly unreadable?: boolean
 }
 
 export type ModInstallProgress = {
