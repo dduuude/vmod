@@ -960,8 +960,9 @@ bindSceneFieldSaves({ save: saveSceneField })
  * added) to disk now, rather than with the loop's next save: over the autosave, behind every write
  * already queued, at the last decision point of a scene in progress or with no scene outside one.
  * While a scene is not at a decision point (a line playing, a reply streaming, its ending being
- * written) nothing is written now, and the answer is `deferred`: the loop's own next save carries
- * the change, since every save is taken from the live game. `written` once the save is on disk.
+ * written), or a held landing is up, nothing is written now, and the answer is `deferred`. In a
+ * scene the loop's next save carries the change; during a held landing the morning's save does, and
+ * a load before the morning lands back on the night without it. `written` once the save is on disk.
  * Refused, writing nothing, with `MOD_WRITE_OFF`, `MOD_WRITE_NO_GAME` (none, or one that is over),
  * `MOD_WRITE_STALE` (`run` left, or the game left before the write's turn), or the disk's own
  * error. Never throws.
@@ -977,6 +978,8 @@ export async function saveChanges(
       return refused('MOD_WRITE_NO_GAME', 'There is no game to save into.')
     }
     if (options.run !== undefined && runStale(options.run)) return refused('MOD_WRITE_STALE', STALE_MESSAGE)
+    // A held landing saves from its own base, the paid night's ledger with it, so a plain write would lose them.
+    if (game.interlude) return { ok: true, data: 'deferred' }
     let scene: SceneState | null = null
     if (sceneInProgress()) {
       const atDecision = game.awaitingInput && !game.sceneEnding && !game.endingInFlight
