@@ -20,6 +20,7 @@ import { isModId, isModVersion, isRecord } from './installFiles'
 import { applyPending } from './pending'
 import { addModSource, modSourceReader, readModSources, removeModSource, sourceToAdd } from './sources'
 import { askAddSource, askAllowUnreviewedMain } from './trustDialogs'
+import { releaseModLock, takeModLock } from './sessionLock'
 import { installedModInfo, ModUpdateCheck, pendingModDetails, updateCount } from './updateStatus'
 
 /**
@@ -44,11 +45,14 @@ const installer = new ModInstaller({
   dev: () => Object.fromEntries(modSession().mods.flatMap((row) =>
     row.dev && row.manifest ? [[row.id, row.manifest]] : [])),
   allowUnreviewedMain: () => loaderSettings().allowUnreviewedMain,
-  readSources: readModSources
+  readSources: readModSources,
+  ownsMods: () => ownsMods
 })
 const modCheck = new ModUpdateCheck(getModsDirPath, () => modSourceReader.approvedAddress())
 let bootConfirmed = false
 let pendingReplayFailed = false
+/** Whether this copy holds the mods folder's lock; a second copy on the same data folder does not. */
+let ownsMods = true
 
 /**
  * Holds a loader run as the session's, and makes the installed part of `MODS` what its table carries,
@@ -101,7 +105,11 @@ function devFoldersChanged(): boolean {
 /** Replays installer changes before loading mods, even on a safe start. */
 export function startModSession(): void {
   bootConfirmed = false
-  pendingReplayFailed = !applyPending(getModsDirPath())
+  releaseModLock()
+  ownsMods = takeModLock(getModsDirPath())
+  // A second copy loads the mods as they are and leaves the pending changes to the copy that made them.
+  if (!ownsMods) console.warn('[mods] another copy of the game is using data/mods; its pending changes are left to it')
+  pendingReplayFailed = ownsMods && !applyPending(getModsDirPath())
   const { devFolders, allowUnreviewedMain } = loaderSettings()
   startDevFolders = devFolders
   holdStartupStatus(loadMods({
@@ -194,6 +202,7 @@ export function dropModInvokes(owner: number): void {
 
 /** Serves `vxmod://`, and watches the developer folders. Must run after `ready`. */
 export function handleModSession(): void {
+  app.on('will-quit', releaseModLock)
   handleModProtocol({
     served: () => result?.served ?? new Map(),
     routes: () => result?.routes ?? new Map(),
@@ -375,6 +384,8 @@ export function registerModIpc(handle: Handle): void {
   })
   handle('mods:restart', async () => {
     await installer.idle()
+    // Given up first: the copy relaunched may start before this one has gone, and must replay.
+    releaseModLock()
     app.relaunch()
     app.exit(0)
   })

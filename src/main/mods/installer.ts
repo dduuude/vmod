@@ -19,6 +19,8 @@ interface InstallerOptions {
   dev: () => Readonly<Record<string, InstalledMod>>
   allowUnreviewedMain: () => boolean
   readSources: () => Promise<ModSourceResult[]>
+  /** False while another copy of the game holds the mods folder: then nothing here writes to it. */
+  ownsMods?: () => boolean
 }
 
 function fail(code: string, message: string): never {
@@ -143,6 +145,15 @@ export class ModInstaller {
 
   constructor(private readonly options: InstallerOptions) {}
 
+  private owns(): boolean {
+    return this.options.ownsMods?.() ?? true
+  }
+
+  /** Refuses a change while another copy of the game holds the mods folder. */
+  private checkOwned(): void {
+    if (!this.owns()) fail('MOD_SESSION_LOCKED', 'Another copy of the game is using these mods. Close it to change them.')
+  }
+
   private queue<T>(work: () => T | Promise<T>): Promise<T> {
     const next = this.last.then(work)
     this.last = next.catch(() => {})
@@ -160,7 +171,7 @@ export class ModInstaller {
   private async fetchSources(): Promise<ModSourceResult[]> {
     const results = await this.options.readSources()
     for (const [index, result] of results.entries()) {
-      if (!result.ok || !result.data.approvedList) continue
+      if (!result.ok || !result.data.approvedList || !this.owns()) continue
       try {
         await revokeWithdrawn(this.options.root(), result.data)
       } catch (error) {
@@ -227,6 +238,7 @@ export class ModInstaller {
 
   plan(request: unknown): Promise<ModPlan> {
     return this.queue(async () => {
+      this.checkOwned()
       if (isRecord(request) && request.kind === 'remove') return this.removalPlan(request.id)
       return (await this.resolve(installRequest(request))).plan
     })
@@ -234,6 +246,7 @@ export class ModInstaller {
 
   install(value: unknown, progress?: (event: ModInstallProgress) => void): Promise<PendingModChanges> {
     return this.queue(async () => {
+      this.checkOwned()
       if (!isRecord(value) || value.kind !== 'install') fail('MOD_PLAN_REQUEST', 'Expected a mod install plan.')
       const { plan, sources } = await this.resolve(installRequest(value.request))
       if (!isDeepStrictEqual(value.changes, plan.changes)) {
@@ -262,6 +275,7 @@ export class ModInstaller {
 
   remove(id: unknown, orphaned: unknown = []): Promise<PendingModChanges> {
     return this.queue(async () => {
+      this.checkOwned()
       const plan = this.removalPlan(id)
       if (!Array.isArray(orphaned) || orphaned.some((one) => !plan.orphaned.includes(one))) {
         fail('MOD_REMOVE_PLAN', 'The selected libraries are no longer orphaned.')
@@ -286,6 +300,7 @@ export class ModInstaller {
 
   undo(id: unknown): Promise<PendingModChanges> {
     return this.queue(async () => {
+      this.checkOwned()
       if (!isModId(id)) fail('MOD_PLAN_REQUEST', 'Expected a mod id.')
       const root = this.options.root()
       const before = readPending(root)
@@ -326,16 +341,23 @@ export class ModInstaller {
   }
 
   undoAll(): Promise<PendingModChanges> {
-    return this.queue(() => undoAllPending(this.options.root()))
+    return this.queue(() => {
+      this.checkOwned()
+      return undoAllPending(this.options.root())
+    })
   }
 
   /** Undo all, for a journal this game cannot read. */
   discardPending(): Promise<PendingModChanges> {
-    return this.queue(() => undoAllPending(this.options.root(), true))
+    return this.queue(() => {
+      this.checkOwned()
+      return undoAllPending(this.options.root(), true)
+    })
   }
 
   /** Refuses going back to `version` where it would leave a requirement or library export unmet. */
   checkRollback(id: string, version: string): void {
+    this.checkOwned()
     if (!isModId(id) || !isModVersion(version)) fail('MOD_ROLLBACK_VERSION', 'The previous mod version is unavailable.')
     if (Object.hasOwn(this.protectedMods(), id)) fail('MOD_ROLLBACK_VERSION', 'This mod cannot be rolled back.')
     const root = this.options.root()
@@ -360,6 +382,6 @@ export class ModInstaller {
   }
 
   booted(table: ModSessionTable): Promise<void> {
-    return this.queue(() => scheduleOldVersionCleanup(this.options.root(), table))
+    return this.queue(() => this.owns() ? scheduleOldVersionCleanup(this.options.root(), table) : undefined)
   }
 }
