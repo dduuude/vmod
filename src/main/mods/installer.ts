@@ -329,6 +329,11 @@ export class ModInstaller {
     return this.queue(() => undoAllPending(this.options.root()))
   }
 
+  /** Undo all, for a journal this game cannot read. */
+  discardPending(): Promise<PendingModChanges> {
+    return this.queue(() => undoAllPending(this.options.root(), true))
+  }
+
   /** Refuses going back to `version` where it would leave a requirement or library export unmet. */
   checkRollback(id: string, version: string): void {
     if (!isModId(id) || !isModVersion(version)) fail('MOD_ROLLBACK_VERSION', 'The previous mod version is unavailable.')

@@ -316,10 +316,18 @@ export function registerModIpc(handle: Handle): void {
     const status = modCheck.status()
     return { ...status, count: await countModUpdates(status.sources) }
   })
-  handle('mods:pending', async () => ({
-    ...pendingModDetails(getModsDirPath(), await installer.pending()), devFoldersChanged: devFoldersChanged()
-  }))
+  handle('mods:pending', async () => {
+    let pending: PendingModChanges
+    try {
+      pending = await installer.pending()
+    } catch (err) {
+      if (toAppError(err).code !== 'MOD_PENDING_FORMAT') throw err
+      return { pending: 1, current: {}, remove: [], staged: {}, unreadable: true, devFoldersChanged: devFoldersChanged() }
+    }
+    return { ...pendingModDetails(getModsDirPath(), pending), devFoldersChanged: devFoldersChanged() }
+  })
   handle('mods:undoAll', () => changingPending(installer.undoAll()))
+  handle('mods:discardPending', () => changingPending(installer.discardPending()))
   handle('mods:goBack', (_event, id: string, version: string) => changingPending(rollbackMod(id, version)))
   handle('mods:installed', () => installedForScreen())
   // Main asks the player before a source is added or unreviewed main code is turned on: the window

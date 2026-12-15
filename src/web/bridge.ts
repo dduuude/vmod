@@ -191,6 +191,7 @@ export function buildApi(): VenusUniversityApi {
       onDevChanged: () => () => {},
       pending: () => desktopOnly('mods.pending'),
       undoAll: () => desktopOnly('mods.undoAll'),
+      discardPending: () => desktopOnly('mods.discardPending'),
       goBack: () => desktopOnly('mods.goBack'),
       installed: () => desktopOnly('mods.installed'),
       addSource: () => desktopOnly('mods.addSource'),

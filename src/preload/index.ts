@@ -43,6 +43,7 @@ const api: VenusUniversityApi = {
     },
     pending: () => ipcRenderer.invoke('mods:pending'),
     undoAll: () => ipcRenderer.invoke('mods:undoAll'),
+    discardPending: () => ipcRenderer.invoke('mods:discardPending'),
     goBack: (id, version) => ipcRenderer.invoke('mods:goBack', id, version),
     installed: () => ipcRenderer.invoke('mods:installed'),
     addSource: (address) => ipcRenderer.invoke('mods:addSource', address),
