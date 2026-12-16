@@ -164,11 +164,11 @@ export interface VenusUniversityApi {
     remove: (id: string, orphaned?: readonly string[]) => Promise<Result<PendingModChanges>>
     undoPending: (id: string) => Promise<Result<PendingModChanges>>
     onInstallProgress: (listener: (progress: ModInstallProgress) => void) => () => void
-    /** Confirms the normal renderer mod boot completed so main can schedule old-release cleanup. */
     /** The offer to bring across the mods this build no longer has; `null` where there is none to make. */
     migration: () => Promise<Result<MigrationOffer | null>>
     /** Records mods as shown with the offer, or as left out of it for good. */
     migrationAnswer: (kind: 'offered' | 'dismissed', ids: string[]) => Promise<Result<void>>
+    /** Confirms the normal renderer mod boot completed so main can schedule old-release cleanup. */
     booted: () => Promise<Result<void>>
     /** Starts the app again, for a `main.js` that changed. */
     restart: () => Promise<Result<void>>
