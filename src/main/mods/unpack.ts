@@ -20,12 +20,10 @@ export function releaseManifest(zip: Uint8Array): unknown {
 }
 
 /**
- * Unpacks a release zip as it came into one folder: what the installer will do under
- * `data/mods/<id>/<version>/`, written here once so the loader's tests lay a fixture out exactly
- * as an install does. An entry that would land outside the folder refuses the whole zip before
- * anything is written.
+ * A release zip's files by their names in it, every name held to what an install may write. One that
+ * would land outside the mod's folder, or is not a plain path, refuses the whole zip.
  */
-export function unpackRelease(zip: Uint8Array, folder: string): void {
+export function readRelease(zip: Uint8Array): Record<string, Uint8Array> {
   const names = new Set<string>()
   let bytes = 0
   const files = unzipSync(zip, { filter: ({ name, originalSize }) => {
@@ -44,14 +42,28 @@ export function unpackRelease(zip: Uint8Array, folder: string): void {
     if (names.size > MAX_ZIP_ENTRIES || bytes > MAX_ZIP_BYTES) throw new Error('The release archive exceeds its unpacking limit.')
     return true
   } })
-  const root = resolve(folder)
-  const planned: [string, Uint8Array][] = []
+  const release: Record<string, Uint8Array> = {}
   for (const [name, bytes] of Object.entries(files)) {
     // A folder entry has nothing to write; its files make it.
     if (name.endsWith('/')) continue
     if (name.includes('\\') || name.includes('\0') || /^[A-Za-z]:/.test(name)) {
       throw new Error(`the zip names a file that is not a plain path: ${name}`)
     }
+    release[name] = bytes
+  }
+  return release
+}
+
+/**
+ * Unpacks a release zip as it came into one folder: what the installer will do under
+ * `data/mods/<id>/<version>/`, written here once so the loader's tests lay a fixture out exactly
+ * as an install does. An entry that would land outside the folder refuses the whole zip before
+ * anything is written.
+ */
+export function unpackRelease(zip: Uint8Array, folder: string): void {
+  const root = resolve(folder)
+  const planned: [string, Uint8Array][] = []
+  for (const [name, bytes] of Object.entries(readRelease(zip))) {
     const target = resolve(root, name)
     if (target !== root && !target.startsWith(root + sep)) {
       throw new Error(`the zip names a file outside its folder: ${name}`)

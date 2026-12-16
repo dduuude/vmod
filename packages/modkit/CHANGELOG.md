@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `vxmod`, the command that builds a mod outside the repo: `build` (with `--watch`), `pack` and
+  `check`. It writes `vxmod.json`, the list of hooks included, from `src/mod.ts`, `package.json` and
+  the code. The package has a build of its own (`npm run build`) and two dependencies, esbuild and
+  fflate. It is not published yet.
+- `ModSpec` in `shared`: what a mod's `src/mod.ts` exports.
+- `@vx/modkit/test`, and something to import at run time behind the other entries, for a mod's own
+  tests: the real `shared`, and stand-ins for `renderer` and `main`.
+
 - Approved-list installs keep their source when the list moves. Custom installs stay tied to their address.
 - Repo releases without a matching zip are skipped. Current-schema manifests with unknown fields
   stay unavailable with a manifest error.

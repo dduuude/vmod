@@ -1,0 +1,1 @@
+{ "name": "greet-lib", "version": "1.0.0", "author": { "name": "Someone" }, "repository": { "type": "git", "url": "git+https://github.com/example/greet-lib.git" } }

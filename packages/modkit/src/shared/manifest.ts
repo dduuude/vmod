@@ -45,6 +45,12 @@ export interface Manifest {
   readonly dataPath?: { readonly data?: string; readonly playthrough?: string }
 }
 
+/**
+ * What a mod's `src/mod.ts` exports by default: the manifest without what `vxmod build` writes
+ * from package.json and from the code.
+ */
+export type ModSpec = Omit<Manifest, 'manifest' | 'author' | 'version' | 'source' | 'kit' | 'hooks' | 'main'>
+
 export type ParsedManifest = { readonly ok: true; readonly manifest: Manifest } | { readonly ok: false; readonly error: string }
 
 /** Every field schema 1 has, in the order a manifest is written and the parsed one is built. */

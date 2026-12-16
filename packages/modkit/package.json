@@ -5,14 +5,40 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
+  "bin": {
+    "vxmod": "./bin/vxmod.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "CHANGELOG.md"
+  ],
   "exports": {
-    "./shared": { "types": "./dist/shared.d.ts" },
-    "./renderer": { "types": "./dist/renderer.d.ts" },
-    "./main": { "types": "./dist/main.d.ts" }
+    "./shared": {
+      "types": "./dist/shared.d.ts",
+      "default": "./dist/stand-in/kit-shared.mjs"
+    },
+    "./renderer": {
+      "types": "./dist/renderer.d.ts",
+      "default": "./dist/stand-in/kit-renderer.mjs"
+    },
+    "./main": {
+      "types": "./dist/main.d.ts",
+      "default": "./dist/stand-in/kit-main.mjs"
+    },
+    "./test": {
+      "types": "./dist/stand-in/test.d.ts",
+      "default": "./dist/stand-in/test.mjs"
+    }
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "report": "node scripts/report.mjs",
     "report:check": "node scripts/report.mjs --check"
+  },
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "fflate": "0.8.3"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "7.59.4"
