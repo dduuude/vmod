@@ -112,6 +112,7 @@ import {
   type BookEntry,
   lorebookBlock,
   loreParagraph,
+  type LoreContext,
   type LoreRumor,
   placeEntryOf,
   transferLines
@@ -478,33 +479,11 @@ function bgLines(backgrounds: BackgroundSets, rule: string): string[] {
   return listed.length > 0 ? [rule, ...listed] : []
 }
 
-/** The `JSON RULES` block: how the schema's fields are meant to be filled, background lists included. */
-function jsonRules(
-  backgrounds: BackgroundSets,
-  /** Whether the stock CGs are on offer, listed here. */
-  stockCgs: boolean,
-  /** The CGs of their own the character alone on stage is offered, listed after the stock ones. */
-  customCgs: readonly OfferedCg[],
-  outfitSets: readonly StockOutfitSet[],
-  /** Whether anybody in the cast has a custom wardrobe on offer, listed in their own entry. */
-  customOffered: boolean,
-  /** The first names of the cast with the stock CGs, said out loud only when the cast is a crowd. */
-  cgNames: readonly string[],
-  reader: ReaderPronouns
-): string[] {
-  const actGloss = actPositionGloss(reader)
-  const suffixes = [
-    ...outfitSets.map((set) => `"_${set}" ${OUTFIT_SUFFIX_GLOSS[set]}`),
-    ...(customOffered
-      ? [
-          '"_<outfit>" for one of their own outfits listed in their character info, when its instructions say so'
-        ]
-      : [])
-  ]
-  const afters = [
-    ...(stockCgs ? STOCK_POSITIONS.filter((p) => !isActPosition(p)) : []),
-    ...customCgs.map((cg) => `${cg.name}_after`)
-  ]
+/**
+ * The `JSON RULES` block: how the schema's fields are meant to be filled, background lists
+ * included. Nothing in it reads the cast or the stage, so it is the same for every scene.
+ */
+function jsonRules(backgrounds: BackgroundSets): string[] {
   return [
     'JSON RULES',
     'Use an empty speaker ("") for narration lines. Otherwise, match who\'s saying what to their character key.',
@@ -513,13 +492,38 @@ function jsonRules(
     'The "actions" array holds stage directions, applied in the order you write them. A line may carry several, or none ([]).',
     'Use "show:<charKey>" when a character makes their entrance (which won\'t always be on the first line). Only use "hide:<charKey>" when a character leaves the scene and won\'t return.',
     `Use "sprite:<charKey>,<sprite>" to change what a character looks like on screen. A sprite is one of these emotions: ${EMOTIONS.join(', ')}.`,
+    'Every "show:" must be paired with a "sprite:" in the same actions array. Afterwards, change a character\'s sprite whenever it makes sense.',
+    ...bgLines(backgrounds, 'Set "bg" whenever the location changes and leave it as "" otherwise. Pick only from the backgrounds below OR a character\'s own room (listed under their character info):')
+  ]
+}
+
+/**
+ * The `JSON RULES FOR THIS SCENE` block: the wardrobe suffixes the cast has rendered, and the CGs
+ * the stage as written offers; empty where neither applies.
+ */
+function sceneJsonRules(cast: readonly Character[], state: PromptState): string[] {
+  const stockCgs = stockCgsAllowed(cast, state)
+  const customCgs = cast.flatMap((character) => cgsOfferedTo(character, cast, state))
+  // The first names of the cast with the stock CGs, said out loud only when the cast is a crowd.
+  const cgNames = cgReadyNames(cast, state)
+  const actGloss = actPositionGloss(state.readerPronouns)
+  const suffixes = [
+    ...castOutfitSets(cast, state).map((set) => `"_${set}" ${OUTFIT_SUFFIX_GLOSS[set]}`),
+    ...(cast.some((character) => offeredOf(character, state).length > 0)
+      ? ['"_<outfit>" for one of their own outfits listed in their character info, when its instructions say so']
+      : [])
+  ]
+  const afters = [
+    ...(stockCgs ? STOCK_POSITIONS.filter((p) => !isActPosition(p)) : []),
+    ...customCgs.map((cg) => `${cg.name}_after`)
+  ]
+  const rules = [
     // Described only when the schema carries the suffixes: a tag the model cannot emit is a rejected line.
     ...(suffixes.length > 0
       ? [
           `Suffix the emotion with ${andList(suffixes)}. An unsuffixed emotion puts them back in their main outfit. Don't remove the suffix unless the character's changed back into their default clothes.`
         ]
       : []),
-    'Every "show:" must be paired with a "sprite:" in the same actions array. Afterwards, change a character\'s sprite whenever it makes sense.',
     ...(afters.length > 0
       ? [
           'If sex is happening on screen, use the "cg:<name>" action to replace the character\'s sprite with an explicit full-screen picture of them in the middle of a sex act.',
@@ -538,12 +542,9 @@ function jsonRules(
             ? [`Only ${andList(cgNames)} ${cgNames.length === 1 ? 'has' : 'have'} the cgs above.`]
             : [])
         ]
-      : []),
-    ...bgLines(
-      backgrounds,
-      'Set "bg" whenever the location changes and leave it as "" otherwise. Pick only from the backgrounds below OR a character\'s own room (listed under their character info):'
-    )
+      : [])
   ]
+  return rules.length > 0 ? ['JSON RULES FOR THIS SCENE', ...rules, ''] : []
 }
 
 /**
@@ -772,7 +773,7 @@ function castBlock(
     lines.push(
       ...springBreakLines(
         character,
-        info?.springBreakPlans,
+        info,
         state.springBreakAway,
         character.charId,
         state.date,
@@ -1160,19 +1161,23 @@ function actionEnum(cast: readonly Character[], state: PromptState): string[] {
       for (const emotion of EMOTIONS) values.push(`sprite:${key},${emotion}_${outfit.suffix}`)
     }
   }
-  // A CG names no character: it belongs to whoever is alone on the stage, and is offered
-  // only while the stage is hers.
-  if (stockCgsAllowed(cast, state)) {
+  // A CG names no character: it belongs to whoever is alone on the stage, which the sanitizer
+  // holds it to. The enum carries the cast's CGs whoever is standing, so it holds for the scene.
+  if (!state.lessNsfwText && cast.some((character) => state.cgReady[character.charId])) {
     for (const position of STOCK_POSITIONS) values.push(cgAction(position))
   }
-  // The CGs of her own the girl alone on the stage is offered, under the names she is offered
-  // them by: the sanitizer reads a name against whoever stands alone.
-  for (const character of cast) {
-    for (const cg of cgsOfferedTo(character, cast, state)) {
-      values.push(`cg:${cg.name}`, `cg:${cg.name}_after`)
+  // The CGs of her own each girl is offered, under the names she is offered them by, once each
+  // where two share a name: the sanitizer reads a name against whoever stands alone.
+  const custom = new Set<string>()
+  if (!state.lessNsfwText) {
+    for (const character of cast) {
+      for (const cg of offeredCustomCgs(character, state.customCgReady[character.charId])) {
+        custom.add(`cg:${cg.name}`)
+        custom.add(`cg:${cg.name}_after`)
+      }
     }
   }
-  return values
+  return [...values, ...custom]
 }
 
 /**
@@ -1259,13 +1264,10 @@ function sceneSchema(
 
 /**
  * The system parts, shared by the three prose builders. They carry what never varies within a
- * playthrough: the persona, the JSON rules and the world.
+ * playthrough — the persona, the JSON rules and the world — and read neither the cast nor the
+ * stage.
  */
-function systemParts(
-  cast: readonly Character[],
-  state: PromptState,
-  setting: string
-): PromptPart[] {
+function systemParts(state: PromptState, setting: string): PromptPart[] {
   return [
     {
       id: 'persona',
@@ -1280,15 +1282,7 @@ function systemParts(
     {
       id: 'jsonRules',
       role: 'system',
-      text: jsonRules(
-        state.backgrounds,
-        stockCgsAllowed(cast, state),
-        cast.flatMap((character) => cgsOfferedTo(character, cast, state)),
-        castOutfitSets(cast, state),
-        cast.some((character) => offeredOf(character, state).length > 0),
-        cgReadyNames(cast, state),
-        state.readerPronouns
-      ).join('\n')
+      text: jsonRules(state.backgrounds).join('\n')
     },
     { id: 'setting', role: 'system', text: ['SETTING', setting].join('\n') }
   ]
@@ -1689,28 +1683,32 @@ function characterLoreFor(
       !new RegExp(keyPattern(character.firstName, false), 'iu').test(scanned)
   )
   // Where each of them stands with the cast in the room.
-  const relations = { relationships: state.npcRelationships, present: cast }
+  const ctx = {
+    ...sceneLoreContext(state),
+    relations: { relationships: state.npcRelationships, present: cast }
+  }
   return [
-    ...characterLore(
-      scanned,
-      state.roster,
-      state.charInfo,
-      state.date,
-      state.calendar.season,
-      relations,
-      state.upcomingPlans,
-      state.homecomingVisitor
-    ),
+    ...characterLore(scanned, state.roster, state.charInfo, state.date, state.calendar.season, ctx),
     ...characterLoreForIds(
       [...mentions, ...ambient],
       state.charInfo,
       state.date,
       state.calendar.season,
-      relations,
-      state.upcomingPlans,
-      state.homecomingVisitor
+      ctx
     )
   ]
+}
+
+/** What a scene call's character entries read off its state, short of who they stand against. */
+function sceneLoreContext(state: PromptState): LoreContext {
+  return {
+    plans: state.upcomingPlans,
+    visitor: state.homecomingVisitor,
+    time: state.time,
+    springBreakAway: state.springBreakAway,
+    graduating: state.graduating ?? [],
+    readerPronouns: state.readerPronouns
+  }
 }
 
 /**
@@ -1737,8 +1735,8 @@ function loreScan(scanned: string, state: PromptState): string {
 }
 
 /**
- * The shell every cast scene call shares: the lorebook scan, the three context
- * blocks ahead of this turn's own material, and the response shape.
+ * The shell every cast scene call shares: the lorebook scan, the context blocks and this
+ * scene's JSON rules ahead of this turn's own material, and the response shape.
  */
 function castScenePrompt(
   cast: readonly Character[],
@@ -1773,11 +1771,12 @@ function castScenePrompt(
     rumor
   )
 
-  const system = systemParts(cast, state, setting)
+  const system = systemParts(state, setting)
   const { user, parts } = userOf([
     ['reader', readerBlock(state, reader)],
     ['cast', [...castBlock(cast, state, secret), '']],
     ['now', nowBlock(cast, state)],
+    ['sceneRules', sceneJsonRules(cast, state)],
     ['class', classBlock(state)],
     ['lorebook', lore],
     ['modLines', promptLines('scene', { cast, state, query: scan })],
@@ -1966,9 +1965,7 @@ export function buildSoloPrompt(
         state.charInfo,
         state.date,
         state.calendar.season,
-        undefined,
-        state.upcomingPlans,
-        state.homecomingVisitor
+        sceneLoreContext(state)
       ),
       ...recapLore(scanned, state.date, state.time, state.history, state.calendar.season)
     ],

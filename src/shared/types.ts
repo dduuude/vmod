@@ -92,6 +92,11 @@ export interface StructuredRequest {
    * before. Absent logs the whole message.
    */
   logFrom?: number
+  /**
+   * A ceiling on this call's reply cap: the lower of it and the cap the call would carry anyway is
+   * sent. Absent leaves that cap as it is.
+   */
+  maxOutputTokens?: number
   /** Local-only: the parts a scene builder emitted, each found verbatim in `system` or `user`. */
   parts?: PromptPart[]
   /** Local-only: which scene call a builder made and who is in it. */
@@ -364,8 +369,12 @@ export type Gender = 'female' | 'male'
  */
 export type RomanceLevel = 'none' | 'sexuality' | 'all' | 'everyone'
 
-/** Which genders the reader may romance in a playthrough, one level for each. */
-export type RomanceSetting = Record<Gender, RomanceLevel>
+/**
+ * Which genders the reader may romance in a playthrough, one level for each, and whether the
+ * characters may fall for and date each other: `npcRomance` is `false` where they may not, and
+ * absent where they may.
+ */
+export type RomanceSetting = Record<Gender, RomanceLevel> & { npcRomance?: false }
 
 /** Which genders a character is attracted to; at least one is true. */
 export type Attraction = Record<Gender, boolean>
@@ -1119,7 +1128,7 @@ export interface OwedReply {
 /** One Bunnyboard conversation with a contact, keyed by her charId. */
 export interface Conversation {
   owedReply?: OwedReply
-  deferredLove?: LoveText & { taken?: true }
+  deferredLove?: LoveText & { taken?: true; later?: true }
   /** A held reply's later offer waits behind its plan reminder. */
   queuedMeetup?: { date: number; time: TimeSlot; description: string; from: { date: number; time: TimeSlot } }
   /** Pending delivery, including messages appended by mods after the reply. */
