@@ -97,7 +97,7 @@ export interface OfferInputs {
  * The offer, against the approved list alone: each missing mod at the newest approved release that
  * loads on this core and resolves with its requirements, or with no release while the list has none.
  * A record begun with no earlier one adds, unticked, every mod the list says the bundle carried that
- * is not here and not left out. `null` where the approved list could not be read, and where nothing is
+ * is not here, not left out and not in the record. `null` where the approved list could not be read, and where nothing is
  * left to list.
  */
 export async function migrationOffer(missing: readonly MissingMod[], inputs: OfferInputs): Promise<MigrationOffer | null> {
@@ -146,8 +146,11 @@ export async function migrationOffer(missing: readonly MissingMod[], inputs: Off
   }
   if (fallbackOf(inputs.known)) {
     const listed = new Set(rows.map((row) => row.id))
+    // A mod the record has an entry for is missing or not by that entry alone, as `missingMods` reads it.
+    const recorded = inputs.known?.mods ?? {}
     for (const mod of approved.data.source.mods) {
-      if (mod.bundledIn === undefined || listed.has(mod.id) || inputs.present.has(mod.id) || dismissed.has(mod.id)) continue
+      if (mod.bundledIn === undefined || listed.has(mod.id) || inputs.present.has(mod.id) || dismissed.has(mod.id)
+          || Object.hasOwn(recorded, mod.id)) continue
       const row = await rowOf(mod.id, undefined, [], true)
       if (row) rows.push(row)
     }

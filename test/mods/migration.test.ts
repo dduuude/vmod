@@ -150,12 +150,13 @@ describe('the offer', () => {
     })).toBeNull()
   })
 
-  it('adds the bundle’s mods unticked for a player with no earlier record, but not one here or left out', async () => {
-    const source = sourceList(sourceRelease('packs', '1.0.0'), sourceRelease('extra', '2.0.0'), sourceRelease('kept', '1.0.0'), sourceRelease('gone', '1.0.0'), sourceRelease('new', '1.0.0'))
+  it('adds the bundle’s mods unticked for a player with no earlier record, but not one here, left out or recorded', async () => {
+    const source = sourceList(sourceRelease('packs', '1.0.0'), sourceRelease('extra', '2.0.0'), sourceRelease('kept', '1.0.0'), sourceRelease('gone', '1.0.0'), sourceRelease('new', '1.0.0'), sourceRelease('was-off', '1.0.0'))
     const listed = { ...source, mods: source.mods.map((mod) => mod.id === 'new' ? mod : { ...mod, bundledIn: '0.7.0' }) }
     const sources = approved(listed)
     const offer = await migrationOffer([{ id: 'packs', reasons: ['switched-on'] }], {
-      known: record({}, { fallback: true, dismissed: ['gone'] }), present: new Set(['kept']), sources, allowMain: false, resolve: resolver(sources)
+      known: record({ 'was-off': entry('was-off', { switchedOn: false }) }, { fallback: true, dismissed: ['gone'] }),
+      present: new Set(['kept']), sources, allowMain: false, resolve: resolver(sources)
     })
     expect(offer?.rows.map((row) => [row.id, row.bundled, row.ticked])).toEqual([['packs', false, true], ['extra', true, false]])
     const recorded = await migrationOffer([], { known: record({}), present: new Set(), sources, allowMain: false, resolve: resolver(sources) })
