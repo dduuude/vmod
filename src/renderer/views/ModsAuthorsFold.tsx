@@ -11,7 +11,7 @@ const NO_FOLDERS: readonly string[] = []
  * removable, and the picker that adds one. Stored by main; a change takes effect at the next
  * start, like installing.
  */
-export function ModsAuthorsFold(): JSX.Element {
+export function ModsAuthorsFold({ onChanged }: { onChanged: () => Promise<void> }): JSX.Element {
   // The stored list itself, or the one shared empty list: a selector answering a fresh array
   // every call would have the store re-render without end.
   const folders = useSettingsStore((s) => s.settings?.devModFolders) ?? NO_FOLDERS
@@ -24,6 +24,7 @@ export function ModsAuthorsFold(): JSX.Element {
     const result = await action()
     if (!result.ok) showError(result.error)
     await reload()
+    await onChanged().catch(() => {})
     setBusy(false)
   }
 

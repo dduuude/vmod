@@ -229,6 +229,11 @@
   color: var(--vu-text);
 }
 
+.vu-mods-note[data-kind='error'] {
+  background: var(--vu-danger-tint);
+  color: var(--vu-danger);
+}
+
 .vu-mods-label {
   margin: 0;
   color: var(--vu-text-muted);
@@ -441,3 +446,231 @@
   flex: 1;
   min-width: 0;
 }
+
+.vu-mods-tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.vu-mods-tabs { display: flex; gap: 10px; }
+.vu-mods-tabs .vu-btn--quiet {
+  padding: 11px 26px 11px 29px;
+  font: 700 19px var(--font-body);
+}
+.vu-mods-tabs [aria-selected='true'] { background: var(--vu-tint); color: var(--vu-accent); }
+
+.vu-mods-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vu-mods-row {
+  flex-wrap: wrap;
+}
+
+.vu-mods-row-actions {
+  flex-basis: 100%;
+  padding: 0 12px 8px;
+}
+
+.vu-mods-version-unavailable {
+  display: block;
+  color: var(--vu-text-muted);
+  font: 700 12px var(--font-mono);
+}
+
+.vu-mods-version-unavailable small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+.vu-mods-meta,
+.vu-mods-about {
+  overflow-wrap: anywhere;
+}
+
+.vu-mods-restart {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--vu-tint);
+}
+
+.vu-mods-restart p {
+  margin: 3px 0 0;
+}
+
+.vu-mods-restart .vu-mods-actions {
+  flex: none;
+}
+
+.vu-mods-progress {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 260px);
+}
+
+.vu-mods-progress p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vu-mods-progress .vu-track {
+  width: 100%;
+}
+
+.vu-mods-source-group {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.vu-mods-source-group h3 {
+  margin: 0;
+  font: 700 16px var(--font-body);
+  overflow-wrap: anywhere;
+}
+
+.vu-mods-source-address {
+  margin: 0;
+  color: var(--vu-text-body);
+  font: 500 14px var(--font-body);
+  overflow-wrap: anywhere;
+}
+
+.vu-mods-source-row.vu-row {
+  background: var(--vu-tint);
+}
+
+.vu-mods-source-row .vu-mods-actions {
+  flex: none;
+}
+
+.vu-mods-sources {
+  overflow: hidden auto;
+  min-height: 0;
+  padding: 0 6px 4px 0;
+}
+
+.vu-mods-source-row,
+.vu-mods-source-form,
+.vu-mods-missing-row-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vu-mods-missing-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vu-mods-missing-row {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 8px 14px;
+  border-bottom: 1px solid var(--vu-border);
+}
+
+.vu-mods-missing-row-heading .vu-btn {
+  flex: none;
+}
+
+.vu-mods-missing-row-heading span {
+  font-family: var(--font-body);
+  overflow-wrap: anywhere;
+}
+
+.vu-mods-missing-row .vu-mods-progress {
+  width: 100%;
+}
+
+/* The offer to bring mods across: a tick, or the name alone where there is nothing to install. */
+.vu-mods-migrate-row .vu-check,
+.vu-mods-migrate-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.vu-mods-migrate-text {
+  display: grid;
+  gap: 2px;
+}
+
+/* Every line under a name starts where the name does: past the tick box and its gap. */
+.vu-mods-migrate-text,
+.vu-mods-migrate-row > .vu-mods-row-line,
+.vu-mods-migrate-row > .vu-mods-note {
+  margin-left: 40px;
+}
+
+.vu-mods-source-form .vu-field {
+  flex: 1;
+}
+
+.vu-mods-art-wait {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--vu-recessed);
+}
+
+.vu-mods-art-wait {
+  display: grid;
+  place-items: center;
+  color: var(--vu-text-muted);
+  font: 700 12px var(--font-mono);
+}
+
+.vu-mods-tab-panel[hidden],
+.vu-mods-browse[hidden] { display: none; }
+.vu-mods-browse { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
+.vu-mods-store-sources { overflow: hidden auto; padding: 0 12px 12px; margin: 0 -12px; }
+.vu-mods-store-source + .vu-mods-store-source { margin-top: 18px; }
+.vu-mods-store-source .vu-mods-store-grid { overflow: visible; }
+.vu-mods-store-shot .vu-mods-art-wait { aspect-ratio: 16 / 9; }
+.vu-mods-store-scroll .vu-mods-store-changelog { gap: 16px; }
+.vu-mods-store-changelog h5 { margin: 0; }
+.vu-mods-changes { margin: 6px 0 0; padding-left: 18px; color: var(--vu-text-body); font: 500 14px var(--font-body); line-height: 1.45; }
+
+.vu-mods-store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 24px; overflow: hidden auto; padding: 12px; margin: -12px; align-content: start; }
+.vu-mods-store-tile { min-width: 0; padding: 0; border: 0; border-radius: 18px; background: var(--vu-recessed); color: var(--vu-text); text-align: left; }
+.vu-mods-store-cover-wrap { position: relative; }
+.vu-mods-store-cover-wrap .vu-sticker { position: absolute; top: 12px; right: -6px; }
+.vu-mods-store-cover { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: linear-gradient(var(--cover-angle), color-mix(in srgb, var(--cover-tone) 70%, var(--vu-surface)), color-mix(in srgb, var(--cover-tone) 25%, var(--vu-recessed))); }
+.vu-mods-store-cover span { padding: 24px; color: var(--vu-accent-ink); font: 400 56px/1 var(--font-display); letter-spacing: 0.04em; text-align: center; opacity: 0.9; }
+.vu-mods-store-cover img { width: 100%; height: 100%; object-fit: cover; }
+.vu-mods-store-caption { display: flex; flex-direction: column; gap: 8px; padding: 18px; }
+.vu-mods-store-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vu-mods-store-page { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
+.vu-mods-store-page > button { align-self: flex-start; }
+.vu-mods-store-scroll { overflow: hidden auto; padding: 0 12px 18px 0; display: flex; flex-direction: column; gap: 24px; }
+.vu-mods-store-cover--banner { aspect-ratio: auto; height: 180px; flex: none; }
+.vu-mods-store-cover--banner span { font-size: 80px; }
+.vu-mods-store-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+.vu-mods-store-action { max-width: 320px; display: flex; align-items: flex-end; flex-direction: column; gap: 10px; }
+.vu-mods-store-scroll section { display: flex; flex-direction: column; gap: 12px; }
+
+.vu-mods-store-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.vu-mods-store-shot { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.vu-mods-store-shot button { padding: 0; border: 2px solid var(--vu-border); border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--vu-recessed); }
+.vu-mods-store-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
