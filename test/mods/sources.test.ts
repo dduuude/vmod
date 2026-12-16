@@ -65,10 +65,11 @@ describe('bounded source fetching', () => {
     expect(reader.approvedAddress()).toBe(APPROVED_MOD_SOURCE)
     const approved = await reader.readApproved()
     expect(approved.approvedList).toBe(true)
-    expect(approved.source.mods[0].releases[0].approved).toBeDefined()
+    expect(approved.source.mods[0].releases[0].approved?.at).toBe('2026-11-10')
     const custom = await reader.readCustom('https://example.com/list')
     expect(custom.approvedList).toBe(false)
     expect(custom.source.mods[0].releases[0]).not.toHaveProperty('approved')
+    expect(custom).not.toHaveProperty('releaseDates')
   })
   it('allows a file override only in development, never as a custom source', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'vu-source-'))
@@ -445,5 +446,15 @@ describe('main-owned modSources', () => {
     await expect(addModSource('file:///not-allowed')).rejects.toMatchObject({
       code: 'MOD_SOURCE_ADDRESS'
     })
+    await expect(addModSource('not a URL')).rejects.toMatchObject({ code: 'MOD_SOURCE_ADDRESS' })
+    await expect(removeModSource(APPROVED_MOD_SOURCE)).rejects.toMatchObject({ code: 'MOD_SOURCE_APPROVED' })
   })
+})
+
+it('refuses artwork that the named source did not list before contacting the network', async () => {
+  const fetcher = vi.fn()
+  const reader = new ModSourceReader({ fetch: fetcher })
+  await expect(reader.readImage([], 'https://example.com/source', 'https://example.com/cover.webp'))
+    .rejects.toMatchObject({ code: 'MOD_IMAGE_UNLISTED' })
+  expect(fetcher).not.toHaveBeenCalled()
 })

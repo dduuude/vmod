@@ -8,7 +8,7 @@ import type {
 } from '@shared/customBackgrounds'
 import type { PromptEdit } from '@shared/imagePrompt'
 import type { ModSwitches } from '@shared/mods'
-import type { ModInstallPlan, ModInstallProgress, ModPlan, ModPlanRequest, ModSourceResult, PendingModChanges } from '@shared/modInstall'
+import type { InstalledModInfo, ModUpdateStatus, ModInstallPlan, ModInstallProgress, ModPlan, ModPlanRequest, ModSourceResult, PendingModChanges, PendingModDetails } from '@shared/modInstall'
 import type { ModSessionTable, ModStatus } from '@shared/modSession'
 import type { LorebookRecord, WorldInfoFile, WorldInfoImport } from '@shared/lorebookRecord'
 import type { OccasionsFile, OccasionsImport } from '@shared/occasionsFile'
@@ -144,6 +144,20 @@ export interface VenusUniversityApi {
     devFolders: () => Promise<Result<string[]>>
     /** A developer folder changed on disk: its `renderer.js` or assets (a reload shows it), or its `main.js` (a restart does). */
     onDevChanged: (listener: (change: { id: string; kind: 'renderer' | 'main' }) => void) => () => void
+    pending: () => Promise<Result<PendingModDetails>>
+    undoAll: () => Promise<Result<PendingModChanges>>
+    /** Undo all, for a `pending.json` this game cannot read. */
+    discardPending: () => Promise<Result<PendingModChanges>>
+    goBack: (id: string, version: string) => Promise<Result<PendingModChanges>>
+    installed: () => Promise<Result<InstalledModInfo[]>>
+    /** Asks the player in a main-process dialog; false when they cancel. True too when the list already holds it. */
+    addSource: (address: string) => Promise<Result<boolean>>
+    removeSource: (address: string) => Promise<Result<void>>
+    /** Turning on asks the player in a main-process dialog; false when they cancel. */
+    setAllowUnreviewedMain: (on: boolean) => Promise<Result<boolean>>
+    image: (source: string, url: string) => Promise<Result<string>>
+    updateStatus: () => Promise<Result<ModUpdateStatus>>
+    onUpdatesChanged: (listener: (status: ModUpdateStatus) => void) => () => void
     sources: () => Promise<Result<ModSourceResult[]>>
     plan: (request: ModPlanRequest) => Promise<Result<ModPlan>>
     install: (plan: ModInstallPlan) => Promise<Result<PendingModChanges>>

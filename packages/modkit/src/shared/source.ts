@@ -4,6 +4,8 @@ import { parseVersion } from './range'
 export const SOURCE_SCHEMA = 1
 export const MAX_SOURCE_SCREENSHOTS = 8
 const MAX_SCREENSHOT_CAPTION_LENGTH = 200
+const MAX_RELEASE_CHANGES = 40
+const MAX_RELEASE_CHANGE_LENGTH = 500
 
 /** A release's approval record. Only the host's approved source can confer trust. */
 export interface SourceApproval {
@@ -20,6 +22,7 @@ export interface SourceRelease {
   readonly sha256?: string
   readonly manifest: Manifest
   readonly approved?: SourceApproval
+  readonly changes?: readonly string[]
 }
 
 /** Every list release has a pinned hash, unlike a GitHub repo release. */
@@ -37,7 +40,7 @@ export interface SourceMod<R extends SourceRelease = SourceRelease> {
   readonly repo: string
   readonly releases: readonly R[]
   /** Releases retained for display metadata but unavailable to the installer. */
-  readonly unavailable?: readonly (Pick<SourceRelease, 'version' | 'zip' | 'size' | 'sha256'> & {
+  readonly unavailable?: readonly (Pick<SourceRelease, 'version' | 'zip' | 'size' | 'sha256' | 'changes'> & {
     readonly reason: 'made for a newer game' | 'manifest cannot be read'
   })[]
   readonly bundledIn?: string
@@ -150,7 +153,7 @@ export function unavailableManifest(
 function readRelease(value: unknown, id: string, versions: Set<string>): ListedRelease | UnavailableRelease {
   const release = fields(
     value,
-    ['version', 'zip', 'sha256', 'size', 'manifest', 'approved'],
+    ['version', 'zip', 'sha256', 'size', 'manifest', 'approved', 'changes'],
     `${id} release`
   )
   const v = version(release.version, `${id}.version`)
@@ -165,20 +168,36 @@ function readRelease(value: unknown, id: string, versions: Set<string>): ListedR
     refuse(`${where}.size must be a positive safe integer`)
   }
   const approved = readApproval(release.approved, where)
+  const changes = release.changes === undefined ? undefined : readChanges(release.changes, where)
   const metadata = { version: v, zip, sha256: release.sha256, size: release.size as number }
   const parsed = parseManifest(release.manifest, { id, version: v })
   if (!parsed.ok) {
     const unavailable = unavailableManifest(release.manifest, parsed.error)
     if (unavailable && unavailable.id === id && unavailable.version === v) {
-      return { ...metadata, reason: unavailable.reason }
+      return { ...metadata, ...(changes ? { changes } : {}), reason: unavailable.reason }
     }
     refuse(`${where}.manifest: ${parsed.error}`)
   }
   return {
     ...metadata,
     manifest: parsed.manifest,
-    ...(approved ? { approved } : {})
+    ...(approved ? { approved } : {}),
+    ...(changes ? { changes } : {})
   }
+}
+
+function readChanges(value: unknown, release: string): string[] {
+  const where = release + '.changes'
+  const lines = list(value, where)
+  if (lines.length === 0 || lines.length > MAX_RELEASE_CHANGES) {
+    refuse(where + ' must contain 1–' + MAX_RELEASE_CHANGES + ' lines')
+  }
+  return Array.from(lines, (line, index) => {
+    if (!text(line) || line.length > MAX_RELEASE_CHANGE_LENGTH) {
+      refuse(where + '[' + index + '] must be non-empty text up to ' + MAX_RELEASE_CHANGE_LENGTH + ' characters')
+    }
+    return line
+  })
 }
 
 /** Reads one withdrawal, refusing duplicate versions within the mod. */
