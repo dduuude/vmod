@@ -5,6 +5,7 @@ import { toAppError } from '@shared/errors'
 import type { Result } from '@shared/types'
 import { isWebBuild } from '../platform'
 import { useModBrowserStore } from '../stores/modBrowserStore'
+import { checkModMigration } from '../stores/modMigrationStore'
 import { useSettingsStore } from '../stores/settingsStore'
 
 function dataOf<T>(result: Result<T>): T {
@@ -46,6 +47,7 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
       const status = dataOf(await window.api.mods.updateStatus())
       useModBrowserStore.setState({ status: { ...status, sources: listing } })
       await readDisk()
+      if (surface === 'screen') void checkModMigration(false)
     } catch (err) {
       setError({ key: 'screen', message: toAppError(err).message })
     } finally {
@@ -76,6 +78,26 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
       const next = dataOf(await window.api.mods.plan(request))
       setOrphaned(next.kind === 'remove' ? next.orphaned : [])
       setQuestion({ kind: 'plan', key, plan: next })
+    })
+  }
+
+  /**
+   * Plans a request and installs it at once, for a surface that has shown the plan already as each
+   * mod's version by id. A plan that would change anything else is put to the player first.
+   */
+  function installNow(request: Extract<ModPlanRequest, { kind: 'install' }>, key: string, shown: Readonly<Record<string, string>>): void {
+    void run(key, async () => {
+      const next = dataOf(await window.api.mods.plan(request))
+      if (next.kind !== 'install') return
+      const same = next.changes.length === Object.keys(shown).length
+        && next.changes.every((change) => shown[change.id] === change.release.version)
+      if (!same) {
+        setQuestion({ kind: 'plan', key, plan: next })
+        return
+      }
+      setActivePlan({ key, plan: next })
+      dataOf(await window.api.mods.install(next))
+      await readDisk()
     })
   }
 
@@ -169,7 +191,7 @@ export function useModInstallerPanel(inGame: boolean, surface: 'screen' | 'notic
     desktop, sources, checkedAt, customSources, allowMain, installed, pending, checking, error, busy, progress, activePlan, updates, downloads,
     parts: pendingChangeParts(pending, installed, sources),
     question, orphaned, setOrphaned, confirm, cancel: () => setQuestion(null),
-    plan, refresh, reread: readDisk, updateAll, nameOf, planParts, askSource, setTrust, removeSource, restart,
+    plan, installNow, refresh, reread: readDisk, updateAll, nameOf, planParts, askSource, setTrust, removeSource, restart,
     devFoldersChanged: pending?.devFoldersChanged === true,
     undoAll: () => changePending('pending', () => window.api.mods.undoAll()),
     discardPending: () => changePending('pending', () => window.api.mods.discardPending()),
