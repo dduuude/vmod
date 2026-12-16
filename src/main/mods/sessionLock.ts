@@ -38,14 +38,7 @@ export function takeModLock(modsDir: string, warn: (line: string) => void = cons
     try {
       mkdirSync(modsDir, { recursive: true })
       writeFileSync(path, `${process.pid}\n`, { flag: 'wx' })
-      const timer = setInterval(() => {
-        try {
-          const now = new Date()
-          utimesSync(path, now, now)
-        } catch {
-          // A missed touch only brings the lock nearer to stale.
-        }
-      }, TOUCH_MS)
+      const timer = setInterval(touchModLock, TOUCH_MS)
       timer.unref()
       held = { path, timer }
       // Covers exits that skip Electron's quit sequence.
@@ -62,6 +55,22 @@ export function takeModLock(modsDir: string, warn: (line: string) => void = cons
     rmSync(path, { force: true })
   }
   return false
+}
+
+/**
+ * Marks the lock as still held, if this copy holds it. Also called as the computer wakes, so a
+ * copy that slept past the stale time is not taken for gone by one opened just after.
+ */
+export function touchModLock(): void {
+  if (!held) return
+  try {
+    // A lock another copy has taken over stays that copy's.
+    if (readFileSync(held.path, 'utf8').trim() !== String(process.pid)) return
+    const now = new Date()
+    utimesSync(held.path, now, now)
+  } catch {
+    // A missed touch only brings the lock nearer to stale.
+  }
 }
 
 /** Gives the lock up, if this copy holds it. Safe to call more than once. */
