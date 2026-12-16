@@ -200,7 +200,10 @@ async function modMigration(): Promise<MigrationOffer | null> {
   const missing = missingMods({ known, present, switches: start.switches, ...start.use })
   if (!missing.length && known?.fallback !== true) return null
   // A check this session made a moment ago, as the Mods screen makes on opening, is not made again.
-  const sources = Date.now() - sessionCheckedAt < 60_000 ? modCheck.status().sources : (await checkMods(true)).sources
+  // With nothing missing, only a fallback record's bundled mods are left to list: the once-a-day
+  // check's listing does for those.
+  const sources = Date.now() - sessionCheckedAt < 60_000 ? modCheck.status().sources
+    : (await checkMods(missing.length > 0)).sources
   return migrationOffer(missing, {
     known, present, sources, allowMain: loaderSettings().allowUnreviewedMain,
     resolve: (request) => installer.preview(request, sources)
