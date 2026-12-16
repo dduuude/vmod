@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, powerMonitor, type IpcMainInvokeEvent } from 'electron'
 import { readFileSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { basename, join, resolve } from 'path'
@@ -23,7 +23,7 @@ import { isModId, isModVersion, isRecord } from './installFiles'
 import { applyPending } from './pending'
 import { addModSource, modSourceReader, readModSources, removeModSource, sourceToAdd } from './sources'
 import { askAddSource, askAllowUnreviewedMain } from './trustDialogs'
-import { releaseModLock, takeModLock } from './sessionLock'
+import { releaseModLock, takeModLock, touchModLock } from './sessionLock'
 import { installedModInfo, ModUpdateCheck, pendingModDetails, updateCount } from './updateStatus'
 
 /**
@@ -304,6 +304,7 @@ export function dropModInvokes(owner: number): void {
 /** Serves `vxmod://`, and watches the developer folders. Must run after `ready`. */
 export function handleModSession(): void {
   app.on('will-quit', releaseModLock)
+  powerMonitor.on('resume', touchModLock)
   handleModProtocol({
     served: () => result?.served ?? new Map(),
     routes: () => result?.routes ?? new Map(),
