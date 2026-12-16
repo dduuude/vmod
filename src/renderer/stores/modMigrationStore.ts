@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { MigrationOffer } from '@shared/modInstall'
 import { isWebBuild } from '../platform'
+import { useCrossingStore } from './crossingStore'
 import { useUiStore } from './uiStore'
 
 /**
@@ -33,7 +34,9 @@ export async function checkModMigration(mayOpen: boolean): Promise<void> {
   })()
   await reading
   const fresh = useModMigrationStore.getState().offer?.rows.filter((row) => row.offer && !row.offered).map((row) => row.id) ?? []
-  if (!mayOpen || opened || !fresh.length || useUiStore.getState().view !== 'mainMenu') return
+  // The view stays the title screen while the curtain closes on a game being loaded: not then.
+  if (!mayOpen || opened || !fresh.length || useUiStore.getState().view !== 'mainMenu'
+      || useCrossingStore.getState().phase !== 'idle') return
   opened = true
   useModMigrationStore.setState({ open: true })
   void window.api.mods.migrationAnswer('offered', fresh)
