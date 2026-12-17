@@ -203,7 +203,8 @@ shared half, pure, so the screen and main use the same one):
   the build, the request (id → version), and every listed release of every source.
 - **For each required id**, in order of discovery:
   1. Built into this build and in range: nothing to do.
-  2. Installed and in range of every dependent: kept.
+  2. Installed, in range of every dependent and still loading (on this core, with every library
+     export it uses): kept.
   3. Otherwise the highest version from **the same source** that satisfies every range on it and
      loads on this core (`checkCompat`). An installed one is then updated, and that update is
      shown as part of the plan ("also updates Mini-games 1.2.0 → 1.3.0").
@@ -217,6 +218,10 @@ shared half, pure, so the screen and main use the same one):
 - `optional`: never installed with a mod, only respected if present (out of range = treated as
   absent, as the loader does).
 - Cycles: refused by `orderMods`, as at load.
+- **What was broken stays as it was.** A requirement or library export an installed mod already
+  missed before the plan doesn't stop an unrelated install, as long as the plan leaves that mod
+  and the library it needs as they are. A plan that changes either one, or a new mod that needs
+  that mod, directly or through other mods, is checked in full.
 
 **Removing**: refused while another installed mod requires it, naming that mod (design). A
 library left required by nothing is offered for removal with the last mod that needed it

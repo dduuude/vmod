@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ModInstallProgress, ModUpdateStatus } from '@shared/modInstall'
 import type { VenusUniversityApi } from './api'
 
 /**
@@ -81,6 +82,34 @@ const api: VenusUniversityApi = {
       ipcRenderer.on('mods:devChanged', wrapped)
       return () => ipcRenderer.removeListener('mods:devChanged', wrapped)
     },
+    pending: () => ipcRenderer.invoke('mods:pending'),
+    undoAll: () => ipcRenderer.invoke('mods:undoAll'),
+    discardPending: () => ipcRenderer.invoke('mods:discardPending'),
+    goBack: (id, version) => ipcRenderer.invoke('mods:goBack', id, version),
+    installed: () => ipcRenderer.invoke('mods:installed'),
+    addSource: (address) => ipcRenderer.invoke('mods:addSource', address),
+    removeSource: (address) => ipcRenderer.invoke('mods:removeSource', address),
+    setAllowUnreviewedMain: (on) => ipcRenderer.invoke('mods:setAllowUnreviewedMain', on),
+    image: (source, url) => ipcRenderer.invoke('mods:image', source, url),
+    updateStatus: () => ipcRenderer.invoke('mods:updateStatus'),
+    onUpdatesChanged: (listener) => {
+      const wrapped = (_event: unknown, status: ModUpdateStatus): void => listener(status)
+      ipcRenderer.on('mods:updatesChanged', wrapped)
+      return () => ipcRenderer.removeListener('mods:updatesChanged', wrapped)
+    },
+    sources: () => ipcRenderer.invoke('mods:sources'),
+    plan: (request) => ipcRenderer.invoke('mods:plan', request),
+    install: (plan) => ipcRenderer.invoke('mods:install', plan),
+    remove: (id, orphaned) => ipcRenderer.invoke('mods:remove', id, orphaned),
+    undoPending: (id) => ipcRenderer.invoke('mods:undoPending', id),
+    onInstallProgress: (listener) => {
+      const wrapped = (_event: unknown, progress: ModInstallProgress): void => listener(progress)
+      ipcRenderer.on('mods:installProgress', wrapped)
+      return () => ipcRenderer.removeListener('mods:installProgress', wrapped)
+    },
+    migration: () => ipcRenderer.invoke('mods:migration'),
+    migrationAnswer: (kind: 'offered' | 'dismissed', ids: string[]) => ipcRenderer.invoke('mods:migrationAnswer', kind, ids),
+    booted: () => ipcRenderer.invoke('mods:booted'),
     restart: () => ipcRenderer.invoke('mods:restart')
   },
   app: {
