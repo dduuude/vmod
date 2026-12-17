@@ -52,7 +52,11 @@ export function readDeferredOpeningNotes(value: unknown): DeferredOpeningNotes |
   for (const entry of Array.isArray(love.outcomes) ? love.outcomes : []) {
     if (entry && typeof entry.charId === 'string' && typeof entry.about === 'string' &&
       ['together', 'turnedDown', 'brokeUp'].includes(entry.result)) {
-      outcomes.push({ charId: entry.charId, about: entry.about, result: entry.result })
+      outcomes.push({
+        charId: entry.charId, about: entry.about, result: entry.result,
+        ...(entry.taken === true ? { taken: true as const } : {}),
+        ...(entry.later === true ? { later: true as const } : {})
+      })
     }
   }
   const breakups: BreakupOwed[] = []

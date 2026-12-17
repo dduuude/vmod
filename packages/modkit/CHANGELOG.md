@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Venus University 0.9.4: a cast scene's wardrobe and CG rules moved from the system prompt to the
+  user message, after NOW. They are a scene part of their own, `sceneRules`; `jsonRules` keeps
+  the rules every scene shares. A mod that reorders or drops scene parts should keep both.
+  `StructuredRequest` gains `maxOutputTokens`, a reply ceiling that can only lower the player's.
 - Approved-list installs keep their source when the list moves. Custom installs stay tied to their address.
 - Repo releases without a matching zip are skipped. Current-schema manifests with unknown fields
   stay unavailable with a manifest error.
