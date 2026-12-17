@@ -2,14 +2,14 @@ import { fork } from 'child_process'
 import { createHash } from 'crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { zipSync, type Zippable } from 'fflate'
 import { checkCompat, hookNamesOf } from '../shared/compat'
 import { hookNameKind, parseManifest, type Manifest } from '../shared/manifest'
 import { HOOKS } from '../shared/hookTable'
 import { KIT_VERSION } from '../shared/version'
 import { readRelease } from '../bridge/tool'
-import { bundleHalf, bundleToRun, usedBy } from './bundle'
+import { bundleHalf, bundleToRun, usedBy, usedByBuiltMain } from './bundle'
 import { Problem } from './problem'
 import { readProject, type Project } from './project'
 
@@ -144,7 +144,9 @@ export async function buildRelease(root: string, standIns: string): Promise<Rele
     for (const [name, bytes] of built.files) files.set(name, bytes)
     warnings.push(...built.warnings)
     const used = await usedBy(root, project.main, 'main', libraries)
-    if (used.exports.includes('default')) throw new Problem('src/main has a default export: the game reads `export const invoke` and `export const protocols`')
+    const write = '`export const invoke` and `export const protocols`'
+    if (used.commonJs) throw new Problem(`${basename(project.main)} uses \`exports\` or \`module.exports\`: write ${write}`)
+    if (used.exports.includes('default')) throw new Problem(`src/main has a default export: the game reads ${write}`)
     for (const name of used.names) hooks.add(name)
     for (const name of used.exports) {
       exported.add(name)
@@ -202,19 +204,36 @@ export async function checkRelease(files: Files): Promise<{ manifest: Manifest |
   if (compat.status !== 'loads') problems.push(compat.message)
   const renderer = files.get('renderer.js')
   if (renderer) problems.push(...(await undeclared(renderer, manifest)))
+  const main = files.get('main.js')
+  if (main) problems.push(...(await undeclaredByMain(main, manifest)))
   return { manifest, problems }
 }
 
-/** What a built `renderer.js` imports that its manifest does not say. The game holds `main.js` to it as it runs. */
+const librariesOf = (manifest: Manifest): string[] => [...Object.keys(manifest.requires ?? {}), ...Object.keys(manifest.optional ?? {})]
+
+const unlisted = (file: string, names: readonly string[], manifest: Manifest): string[] =>
+  names.filter((name) => !manifest.hooks.includes(name)).map((name) => `${file} uses \`${name}\`, which its manifest does not list`)
+
+/** What a built `main.js` reads that its manifest does not say: the game refuses the mod as it runs. */
+async function undeclaredByMain(main: Uint8Array, manifest: Manifest): Promise<string[]> {
+  try {
+    const { names, problems } = await usedByBuiltMain(Buffer.from(main).toString('utf8'), librariesOf(manifest))
+    return [...problems, ...unlisted('main.js', names, manifest)]
+  } catch (error) {
+    if (error instanceof Problem) return error.message.split('\n')
+    throw error
+  }
+}
+
+/** What a built `renderer.js` imports that its manifest does not say. */
 async function undeclared(renderer: Uint8Array, manifest: Manifest): Promise<string[]> {
   const folder = mkdtempSync(join(tmpdir(), 'vxmod-'))
   try {
     const file = join(folder, 'renderer.js')
     writeFileSync(file, renderer)
-    const libraries = [...Object.keys(manifest.requires ?? {}), ...Object.keys(manifest.optional ?? {})]
-    const used = await usedBy(folder, file, 'renderer', libraries)
+    const used = await usedBy(folder, file, 'renderer', librariesOf(manifest))
     return [
-      ...used.names.filter((name) => !manifest.hooks.includes(name)).map((name) => `renderer.js uses \`${name}\`, which its manifest does not list`),
+      ...unlisted('renderer.js', used.names, manifest),
       ...(manifest.library ? (manifest.exports ?? []) : [])
         .filter((name) => !used.exports.includes(name) && !manifest.main)
         .map((name) => `its manifest lists the export \`${name}\`, which renderer.js does not have`)

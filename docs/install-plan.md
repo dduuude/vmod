@@ -355,6 +355,9 @@ npx vxmod pack             → release/<id>-<version>.zip, release/vxmod.json, a
 npx vxmod check <folder|zip>   the loader's checks without the game: manifest, files, hooks
 ```
 
+`build` and `pack` run the author's `src/mod.ts` and `src/renderer.ts`; `check` runs nothing. If the
+list's CI ever builds a tag to compare its zip, that job gets no secrets and no network.
+
 What `build` does:
 
 1. **Reads `src/mod.ts`** (the `ModDef`: id, name, blurb, scope, defaultOn, offNote, options,

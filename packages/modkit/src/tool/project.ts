@@ -24,12 +24,16 @@ function entry(root: string, name: string): string | null {
   return found[0] ?? null
 }
 
+const SITES = { github: 'github.com', gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' }
+
 /** The address a browser opens for what package.json's `repository` says, or null. */
 export function repositoryAddress(value: unknown): string | null {
-  const text = typeof value === 'string' ? value : (value as { url?: unknown } | null | undefined)?.url
-  if (typeof text !== 'string') return null
-  const short = /^(?:github:)?(\w[\w-]*\/[\w.-]+)$/.exec(text)
-  if (short) return `https://github.com/${short[1].replace(/\.git$/, '')}`
+  const given = typeof value === 'string' ? value : (value as { url?: unknown } | null | undefined)?.url
+  if (typeof given !== 'string') return null
+  // A branch or a tag after it is npm's, and no part of the address.
+  const text = given.replace(/#.*$/, '')
+  const short = /^(?:(github|gitlab|bitbucket):)?(\w[\w-]*\/[\w.-]+)$/.exec(text)
+  if (short) return `https://${SITES[short[1] as keyof typeof SITES] ?? SITES.github}/${short[2].replace(/\.git$/, '')}`
   const ssh = /^(?:git\+)?(?:ssh:\/\/)?git@([\w.-]+)[:/](.+?)(?:\.git)?$/.exec(text)
   if (ssh) return `https://${ssh[1]}/${ssh[2]}`
   const url = /^(?:git\+)?https?:\/\/(?:[^@/]*@)?(.+?)(?:\.git)?\/?$/.exec(text) ?? /^git:\/\/(.+?)(?:\.git)?$/.exec(text)

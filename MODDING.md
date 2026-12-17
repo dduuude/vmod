@@ -254,7 +254,9 @@ export default {
 | `npx vxmod build` | Builds into `dist/`, an unpacked release. Add that folder as a developer folder. |
 | `npx vxmod build --watch` | The same again on every change. A build that fails leaves the last good one. |
 | `npx vxmod pack` | Builds, then writes `release/<id>-<version>.zip` and `release/vxmod.json`, the two files a GitHub release needs, and prints the zip's size and sha256. |
-| `npx vxmod check <path>` | Checks a release, zip or folder, without running any of it. |
+| `npx vxmod check <path>` | Checks a release, zip or folder, without running any of it: the manifest, the files, and that both halves use only the kit names it lists. |
+
+The command needs Node 20.12 or later.
 
 - **The manifest is written for you**, `hooks` included: the hooks from what `registerHooks` is
   called with, the kit's names from what the code uses. Nothing is declared by hand.
@@ -262,6 +264,8 @@ export default {
   it may register hooks and ask the kit for things, and must leave `window`, `document` and the
   like to its hooks and components. A `registerHooks` call behind a condition is listed only if it
   runs there.
+- **`src/main.ts` exports by name**, `export const invoke` and `export const protocols`. A default
+  export is refused, and so is `exports` or `module.exports`.
 - **A library** is imported as `vxmod:<id>` and must be in `requires` or `optional`.
 - **Any other package is bundled in**, React and `motion/react` excepted: those are the game's. A
   React entry the game does not serve is refused, as a second React would break every hook.

@@ -57,6 +57,9 @@ source is `src/tool/`, and it reads a mod in three passes:
    leaves are the kit names the mod uses. The window's half is then run against the stand-ins in
    `src/stand-in/`, which record what it registers.
 
+`check` reads the kit names a built half uses the same way for `renderer.js`, and off what it
+requires for `main.js`.
+
 The manifest is held to `parseManifest` and `checkCompat`, and the files to the installer's own
 `readRelease`, so what the command accepts the game does too. `src/shared/` is bundled whole as
 the stand-in for `@vx/modkit/shared`, so it must go on loading in plain Node: no window and no

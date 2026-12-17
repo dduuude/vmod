@@ -6,7 +6,7 @@ import { pathToFileURL } from 'url'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { loadMods } from '../../src/main/mods/loader'
 import { unpackRelease } from '../../src/main/mods/unpack'
-import { refusedImport } from '../../packages/modkit/src/tool/bundle'
+import { refusedImport, usedByBuiltMain } from '../../packages/modkit/src/tool/bundle'
 import { main } from '../../packages/modkit/src/tool/cli'
 import { repositoryAddress } from '../../packages/modkit/src/tool/project'
 import { HOST_SPECIFIERS } from '../../packages/modkit/src/tool/standIn'
@@ -214,6 +214,7 @@ describe('what vxmod build refuses', () => {
     ['the kit\'s host side', { 'src/renderer.ts': `import { HOOKS } from '@vx/modkit/host/shared'\nHOOKS.length` }, 'is not for mods'],
     ['the kit by require', { 'src/main.js': `const { modIsOn } = require('@vx/modkit/main')\nexports.invoke = { a: () => modIsOn('small') }` }, 'must be read with `import'],
     ['a window at the top level', { 'src/renderer.ts': `document.title = 'mine'` }, 'use `document` inside a hook or a component'],
+    ['main written as CommonJS', { 'src/main.js': `exports.invoke = { a: async (name) => 'hi ' + name }` }, 'main.js uses `exports` or `module.exports`: write `export const invoke`'],
     ['a default export from main', { 'src/main.ts': 'export default { invoke: {} }' }, 'the game reads `export const invoke`'],
     ['an export the library does not have', { 'src/renderer.ts': 'export const a = 1' }, 'says the library exports `b`', `library: true, exports: ['a', 'b']`],
     ['a reserved id', { 'src/renderer.ts': '', 'src/mod.ts': `export default { id: 'host', name: 'A', blurb: 'A.', scope: 'anytime', defaultOn: true }` }, '"id" host is reserved'],
@@ -236,6 +237,67 @@ describe('what vxmod build refuses', () => {
     expect(refusedImport('react/compiler-runtime', 'renderer', [])).toContain('not served by the game')
     // A package's own `browser` field may leave a Node module out.
     expect(refusedImport('crypto', 'renderer', [], true)).toBeNull()
+  })
+})
+
+describe('the main half', () => {
+  /** Builds a small mod of this main.ts and answers what the loader made of it. */
+  const loaded = async (files: Record<string, string>): Promise<ReturnType<typeof loadMods>> => {
+    const folder = mod(files)
+    expect(await run(['build'], folder), wrong.join('\n')).toBe(0)
+    const result = load(join(folder, 'dist'))
+    expect(result.table.mods.map(({ status, message }) => [status, message])).toEqual([['loaded', null]])
+    return result
+  }
+
+  it('bundles a package too old to be a module', async () => {
+    const result = await loaded({
+      'node_modules/old/package.json': '{ "name": "old", "version": "1.0.0", "main": "index.js" }',
+      'node_modules/old/index.js': `var package = { a: 1 }; with (package) { exports.one = a }`,
+      'src/main.ts': `import { one } from 'old'\nexport const invoke = { one: async () => one }`
+    })
+    expect(await result.invokes.get('small')?.get('one')?.({} as never)).toBe(1)
+  })
+
+  it('may import what Node has as it runs', async () => {
+    const result = await loaded({ 'src/main.ts': `export const invoke = { base: async () => (await import('node:path')).basename('a/b') }` })
+    expect(await result.invokes.get('small')?.get('base')?.({} as never)).toBe('b')
+  })
+
+  it('is held to its manifest by check, as the game holds it', async () => {
+    const folder = mod({
+      'src/main.ts': `import { modIsOn } from '@vx/modkit/main'\nimport * as words from '@vx/modkit/shared'\nexport const invoke = { a: async () => [modIsOn('small'), words.PRONOUNS, (await import('./later')).b()] }`,
+      'src/later.ts': `import { modIsOn } from '@vx/modkit/main'\nexport const b = () => modIsOn('small')`
+    })
+    expect(await run(['build'], folder), wrong.join('\n')).toBe(0)
+    const dist = join(folder, 'dist')
+    const manifest = manifestIn(dist)
+    expect(manifest.hooks).toEqual(['invoke', 'main:modIsOn', 'shared:PRONOUNS'])
+    writeFileSync(join(dist, 'vxmod.json'), JSON.stringify({ ...manifest, hooks: ['invoke'] }))
+    expect(await run(['check', dist], root)).toBe(1)
+    expect(wrong).toEqual([
+      'main.js uses `main:modIsOn`, which its manifest does not list',
+      'main.js uses `shared:PRONOUNS`, which its manifest does not list'
+    ])
+  })
+
+  const cases: [string, string, string[], (string | RegExp)[]][] = [
+    ['a name in a string', `const kit = require('@vx/modkit/main'); kit.modIsOn('a'); const file = 'kit.json, or the kit'`, ['main:modIsOn'], []],
+    ['another scope\'s variable', `const a = require('@vx/modkit/main'); a.modIsOn('a'); function f(a) { return a.push(1) }`, ['main:modIsOn'], []],
+    ['a name in brackets', `const kit = require('@vx/modkit/main'); kit['modIsOn']('a')`, ['main:modIsOn'], []],
+    ['two in one statement', `const a = require('@vx/modkit/main'), b = require('@vx/modkit/shared'); a.modIsOn(b.PRONOUNS)`, ['main:modIsOn', 'shared:PRONOUNS'], []],
+    ['a declared library', `const lib = require('vxmod:lib'); lib.greet()`, ['lib:greet'], []],
+    ['a library nobody declared', `const other = require('vxmod:other'); other.greet()`, [], [/imports `other`, which/]],
+    ['the window\'s side', `const kit = require('@vx/modkit/renderer'); kit.registerHooks()`, [], [/is for src\/renderer\.ts/]],
+    ['the kit passed on', `const kit = require('@vx/modkit/main'); module.exports = { ...kit }`, [], [/on whole/]],
+    ['a computed name', `const kit = require('@vx/modkit/main'); kit[process.argv[2]]()`, [], [/on whole/]],
+    ['the kit taken apart', `const { modIsOn } = require('@vx/modkit/main'); modIsOn('a')`, [], [/in a way that cannot be read/]],
+    ['a variable declared beside others', `var kit, two = 2; kit = require('@vx/modkit/main'); kit.modIsOn('a')`, [], [/in a way that cannot be read/]],
+    ['a file that does not parse', `const = 1`, [], [/cannot be read/]]
+  ]
+  it.each(cases)('reads %s in a built main.js', async (_what, code, names, problems) => {
+    const read = await usedByBuiltMain(code, ['lib']).catch((error: Error) => ({ names: [], problems: [error.message] }))
+    expect(read).toEqual({ names, problems: problems.map((one) => expect.stringMatching(one)) })
   })
 })
 
@@ -342,6 +404,10 @@ describe('repositoryAddress', () => {
     ['git@github.com:example/hello.git', 'https://github.com/example/hello'],
     ['git+ssh://git@github.com/example/hello.git', 'https://github.com/example/hello'],
     ['https://token@github.com/example/hello', 'https://github.com/example/hello'],
+    ['git+https://github.com/example/hello.git#main', 'https://github.com/example/hello'],
+    ['example/hello#v1.0.0', 'https://github.com/example/hello'],
+    ['gitlab:example/hello', 'https://gitlab.com/example/hello'],
+    ['bitbucket:example/hello', 'https://bitbucket.org/example/hello'],
     [{ url: 'https://codeberg.org/a/b' }, 'https://codeberg.org/a/b'],
     [undefined, null],
     ['../hello', null]

@@ -1,4 +1,4 @@
-import { build, type BuildFailure, type BuildOptions, type BuildResult, type Message, type Plugin } from 'esbuild'
+import { build, transform, type BuildFailure, type BuildOptions, type BuildResult, type Message, type Plugin } from 'esbuild'
 import { isBuiltin } from 'module'
 import { join, resolve } from 'path'
 import { KIT_APIS } from '../shared/hookTable'
@@ -150,7 +150,12 @@ function settings(root: string, half: Half): InMemory {
           loader: Object.fromEntries(FILE_TYPES.map((type) => [type, 'file' as const])),
           assetNames: 'assets/[name]-[hash]'
         }
-      : { format: 'cjs', platform: 'node' })
+      : {
+          format: 'cjs',
+          platform: 'node',
+          // The loader runs main.js with a `require` and nothing that answers an `import()`.
+          supported: { 'dynamic-import': false }
+        })
   }
 }
 
@@ -241,6 +246,8 @@ export interface Used {
   readonly names: readonly string[]
   /** What the half exports. */
   readonly exports: readonly string[]
+  /** Whether its file is CommonJS, whose exports have no names to read. */
+  readonly commonJs: boolean
 }
 
 /** The names one half uses of the kit and of its libraries, and what it exports. */
@@ -255,8 +262,6 @@ export async function usedBy(root: string, entry: string, half: Half, libraries:
     try {
       result = await build({
         ...settings(root, half),
-        // The built file's exports are read off the metafile, which lists none for CommonJS.
-        format: 'esm',
         entryPoints: { [half]: entry },
         plugins: [rules(half, libraries), marked(mark, exportsOf), provided(half)]
       })
@@ -286,9 +291,96 @@ export async function usedBy(root: string, entry: string, half: Half, libraries:
       const module = KIT_SIDES.includes(whole) ? `@vx/modkit/${whole}` : `vxmod:${whole}`
       throw new Problem(`\`${module}\` is passed on whole: import the names the mod uses, so the manifest can list them`)
     }
-    const output = Object.entries(result.metafile.outputs).find(([path]) => path.endsWith('.js'))?.[1]
-    return { names: [...new Set(names)].sort(), exports: output?.exports ?? [] }
+    const output = outputOf(result)
+    const commonJs = result.metafile.inputs[output?.entryPoint ?? '']?.format === 'cjs'
+    const exports = half === 'renderer' ? output?.exports : commonJs ? [] : await mainExports(root, entry, libraries)
+    return { names: [...new Set(names)].sort(), exports: exports ?? [], commonJs }
   }
+}
+
+const outputOf = (result: BuildResult<{ metafile: true }>): BuildResult<{ metafile: true }>['metafile']['outputs'][string] | undefined =>
+  Object.entries(result.metafile.outputs).find(([path]) => path.endsWith('.js'))?.[1]
+
+/**
+ * What the main half exports. The metafile lists none for CommonJS, so the mod's own files are
+ * bundled as a module for it, without their packages: an old one may not be allowed in a module.
+ */
+async function mainExports(root: string, entry: string, libraries: readonly string[]): Promise<readonly string[]> {
+  const result = await run({
+    ...settings(root, 'main'),
+    format: 'esm',
+    packages: 'external',
+    entryPoints: { main: entry },
+    plugins: [rules('main', libraries), provided('main')]
+  })
+  return outputOf(result)?.exports ?? []
+}
+
+/**
+ * What a built `main.js` requires of the kit and of its libraries, and the names it reads off them,
+ * without running it. esbuild tells its code from its text and one scope's names from another's: each
+ * `require`, then each variable holding one, gets a name nothing else has, and what follows it is read.
+ */
+export async function usedByBuiltMain(code: string, libraries: readonly string[]): Promise<{ names: readonly string[]; problems: readonly string[] }> {
+  const mark = `__vxmod_${Math.random().toString(36).slice(2)}`
+  const rename = async (source: string, define: Record<string, string>, minifySyntax: boolean): Promise<string> => {
+    try {
+      return (await transform(source, { define, minifySyntax, legalComments: 'none', charset: 'utf8', logLevel: 'silent' })).code
+    } catch (error) {
+      throw isFailure(error) ? new Problem(error.errors.map((message) => `main.js cannot be read: ${message.text}`).join('\n')) : error
+    }
+  }
+  const problems = new Set<string>()
+  const unread = (specifier: string): unknown => problems.add(`main.js requires \`${specifier}\` in a way that cannot be read: build it with \`vxmod\``)
+
+  let text = await rename(code, { require: mark }, false)
+  const required = `${mark}\\("((?:@vx/modkit|vxmod:)[^"]*)"\\)`
+  const refused = new Set<string>()
+  for (const [, specifier] of text.matchAll(new RegExp(required, 'g'))) {
+    const why = refusedImport(specifier, 'main', libraries)
+    if (!why) continue
+    refused.add(specifier)
+    problems.add(`main.js: ${why}`)
+  }
+
+  const held: { name: string; specifier: string; declared: boolean }[] = []
+  text = text.replace(
+    new RegExp(`((?:var|let|const) |, )?(?<![\\w$.])([\\w$]+) = (?:__toESM\\d*\\(${required}(?:, 1)?\\)|${required})`, 'g'),
+    (_all, before: string | undefined, name: string, wrapped?: string, plain?: string) => {
+      held.push({ name, specifier: wrapped ?? plain ?? '', declared: before !== undefined })
+      return `${before ?? ''}${mark}_held${held.length} = 0`
+    }
+  )
+  // The names behind an `import()` of a library cannot be known; the mod is left to look before it uses one.
+  for (const [, specifier] of text.matchAll(new RegExp(required, 'g'))) {
+    if (!specifier.startsWith('vxmod:') && !refused.has(specifier)) unread(specifier)
+  }
+
+  const define: Record<string, string> = {}
+  held.forEach(({ name, specifier, declared }, at) => {
+    const whole = new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$&')}(?![\\w$])`, 'g')
+    // esbuild declares a variable apart from its value in a list of nothing but names.
+    let listed = false
+    text = text.replace(/^\s*(?:var|let) [\w$]+(?:, [\w$]+)*;$/gm, (list) =>
+      list.replace(whole, () => {
+        listed = true
+        return `${mark}_listed${at}`
+      })
+    )
+    if (!declared && !listed) unread(specifier)
+    text = text.replace(whole, `${mark}_free${at}`)
+    define[`${mark}_free${at}`] = `${mark}_use${at}`
+  })
+
+  const names = new Set<string>()
+  const uses = new RegExp(`${mark}_use(\\d+)(?![\\w$])(?:\\??\\.([\\w$]+))?`, 'g')
+  for (const [, at, property] of (await rename(text, define, true)).matchAll(uses)) {
+    const { specifier } = held[Number(at)]
+    if (refused.has(specifier)) continue
+    if (property === undefined || property === 'default') problems.add(`main.js passes \`${specifier}\` on whole, so what it uses cannot be read`)
+    else names.add(`${libraryOf(specifier) ?? specifier.slice('@vx/modkit/'.length)}:${property}`)
+  }
+  return { names: [...names].sort(), problems: [...problems] }
 }
 
 /** Bundles one file to be run by `collect.mjs`, the kit, React and the libraries all stood in for. */
