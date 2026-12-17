@@ -21,8 +21,8 @@ it out.
 Core resolves the kit by alias straight to `src/` here, in every build and test config, and the
 old paths in core's `src/` (`renderer/mods/hooks.ts`, `renderer/mods/ModSlot.tsx`,
 `shared/modRules.ts`, `shared/modCarry.ts`) re-export the moved files, so core's own imports are
-unchanged. There is no runtime build of the package yet; `dist/` holds only the rolled-up types
-that `scripts/report.mjs` writes.
+unchanged. `dist/` is for mods outside the repo, and nothing here reads it: the rolled-up types
+that `npm run report` writes, and the `vxmod` command and the stand-ins that `npm run build` writes.
 
 `src/bridge/` is the only place the kit names a path in core: every core type and function the
 kit hands a mod is re-exported there and nowhere else.
@@ -46,6 +46,25 @@ installed manifest at start, checks its `hooks` with `checkCompat`, orders the m
 require and loads them; `registerHooks` then holds each registration to its manifest through
 `setDeclaredHooks`. `MODDING.md` says what the fields mean.
 
+## `vxmod`
+
+The command a mod outside the repo is built with; `MODDING.md` says how an author uses it. Its
+source is `src/tool/`, and it reads a mod in three passes:
+
+1. `src/mod.ts` is bundled, run in a process of its own and its default export taken.
+2. Each half is bundled as it ships, with what the game provides left out.
+3. Each half is bundled again with the kit replaced by marked exports. The marks that tree shaking
+   leaves are the kit names the mod uses. The window's half is then run against the stand-ins in
+   `src/stand-in/`, which record what it registers.
+
+`check` reads the kit names a built half uses the same way for `renderer.js`, and off what it
+requires for `main.js`.
+
+The manifest is held to `parseManifest` and `checkCompat`, and the files to the installer's own
+`readRelease`, so what the command accepts the game does too. `src/shared/` is bundled whole as
+the stand-in for `@vx/modkit/shared`, so it must go on loading in plain Node: no window and no
+`import.meta` at its top level beyond the mod list's own.
+
 ## Mod data
 
 What a mod keeps, and where: `saveField` and `recordField` for its slice of a save and of a record
@@ -60,6 +79,8 @@ them, and a mod never does.
 
 - `npm test` at the root runs `test/kit/*`: the boundary test, the compatibility check's tests
   and the contract test.
+- `npm run build` here writes the command and the stand-ins into `dist/`. `test/kit/vxmod.test.ts`
+  makes a build of its own, so the tests need none.
 - `npm run report` here (after `npm install` here, once) regenerates `api/*.api.md` and
   `dist/*.d.ts`; `npm run report:check` fails if the committed report is out of date.
   Both commands also compile `test/consumer.ts` against those rolled-up declarations with

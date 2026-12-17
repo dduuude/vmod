@@ -222,6 +222,61 @@ data/mods/installed.json             the installer's record of each install, by 
 manifest. One version of an id is in use at a time: the one `current` names, else the only one,
 else the highest, with a line in the log. The loader deletes nothing and writes nothing.
 
+### Building one: `vxmod`
+
+The kit's `vxmod` command makes the release. The kit is not on npm yet. Until it is, run
+`npm install`, `npm run report` and `npm run build` in this repo's `packages/modkit`, then
+`npm install <this repo>/packages/modkit` in the mod's folder.
+
+```
+package.json         "version", "author" and "repository" go into the manifest
+src/mod.ts           what the mod is: id, name, blurb, scope, defaultOn, options, requires…
+src/renderer.ts      optional: the window's half, built as renderer.js
+src/main.ts          optional: the main process's half, built as main.js
+src/style.css        optional: after any style sheet the code imports, as style.css
+assets/              optional: copied as it is
+```
+
+```ts
+import type { ModSpec } from '@vx/modkit/shared'
+
+export default {
+  id: 'hello-mod',
+  name: 'Hello mod',
+  blurb: 'Says hello in App settings.',
+  scope: 'anytime',
+  defaultOn: true
+} satisfies ModSpec
+```
+
+| Command | What it does |
+| --- | --- |
+| `npx vxmod build` | Builds into `dist/`, an unpacked release. Add that folder as a developer folder. |
+| `npx vxmod build --watch` | The same again on every change. A build that fails leaves the last good one. |
+| `npx vxmod pack` | Builds, then writes `release/<id>-<version>.zip` and `release/vxmod.json`, the two files a GitHub release needs, and prints the zip's size and sha256. |
+| `npx vxmod check <path>` | Checks a release, zip or folder, without running any of it: the manifest, the files, and that both halves use only the kit names it lists. |
+
+The command needs Node 20.12 or later.
+
+- **The manifest is written for you**, `hooks` included: the hooks from what `registerHooks` is
+  called with, the kit's names from what the code uses. Nothing is declared by hand.
+- **`src/renderer.ts` is run once outside the game** to see what it registers, so as it is imported
+  it may register hooks and ask the kit for things, and must leave `window`, `document` and the
+  like to its hooks and components. A `registerHooks` call behind a condition is listed only if it
+  runs there.
+- **`src/main.ts` exports by name**, `export const invoke` and `export const protocols`. A default
+  export is refused, and so is `exports` or `module.exports`.
+- **A library** is imported as `vxmod:<id>` and must be in `requires` or `optional`.
+- **Any other package is bundled in**, React and `motion/react` excepted: those are the game's. A
+  React entry the game does not serve is refused, as a second React would break every hook.
+- **An imported picture, sound or font** is put under `assets/` and the import is its `vxmod://`
+  address.
+- **The same source gives the same zip**, byte for byte, with the same versions of the kit and of
+  the packages it bundles, so a reviewer can build the tag and compare.
+- **In the mod's own tests**, `@vx/modkit/shared` is the real one, and everything in `renderer` and
+  `main` is a stand-in that does nothing. `registeredHooks(id)` from `@vx/modkit/test` answers what
+  the mod registered.
+
 ### The manifest, `vxmod.json`
 
 ```json

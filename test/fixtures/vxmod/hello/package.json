@@ -1,0 +1,7 @@
+{
+  "name": "hello",
+  "version": "1.2.0",
+  "author": "Someone <someone@example.com> (https://example.com)",
+  "repository": "github:example/hello",
+  "private": true
+}
