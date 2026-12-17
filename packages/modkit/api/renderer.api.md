@@ -1794,6 +1794,7 @@ export interface TextingPromptState {
     // (undocumented)
     exCharacterDynamics?: CharacterDynamics;
     globalTextEdits?: TextEdits<GlobalTextId>;
+    graduating?: readonly string[];
     heldPlan?: string;
     heldUntil?: {
         date: number;

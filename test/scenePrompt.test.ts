@@ -334,8 +334,9 @@ describe('ledgerTranscriptOf', () => {
 })
 
 /**
- * A CG belongs to a girl standing on the stage alone, and the schema is the whole of what
- * offers her one: a `cg:` the enum does not carry cannot be written at all.
+ * The schema carries the cast's CGs for the whole scene, so it stays the same as girls come and
+ * go: a `cg:` the enum does not carry cannot be written at all, and the sanitizer holds one it
+ * does carry to a girl standing on the stage alone.
  */
 describe('buildScenePrompt — the CG gate', () => {
   /** The stage directions the built schema offers, or none where it offers no `actions` at all. */
@@ -355,15 +356,16 @@ describe('buildScenePrompt — the CG gate', () => {
 
   const READY = { 'char-1': true, 'char-2': true }
 
-  it('offers a two-girl cast her CGs once the stage is down to her', () => {
+  it('offers a two-girl cast its CGs', () => {
     const actions = actionsFor([sarah, mina], { onStage: ['char-1'], cgReady: READY })
     expect(actions).toContain(cgAction('sex'))
     expect(actions).toContain(cgAction('sex_after'))
   })
 
-  it('offers none while both of them are standing on it', () => {
-    const actions = actionsFor([sarah, mina], { onStage: ['char-1', 'char-2'], cgReady: READY })
-    expect(actions.filter((action) => action.startsWith('cg:'))).toEqual([])
+  it('offers the same actions whoever is standing on it', () => {
+    const alone = actionsFor([sarah, mina], { onStage: ['char-1'], cgReady: READY })
+    const both = actionsFor([sarah, mina], { onStage: ['char-1', 'char-2'], cgReady: READY })
+    expect(both).toEqual(alone)
   })
 
   // An opening: the cast is drawn but nobody has been shown yet, and the sanitizer is what
@@ -424,5 +426,26 @@ describe('the slot rumor in the lorebook', () => {
     // The entry itself is still matched — it is the rumor that is spent.
     expect(user).toContain('Kendall Library')
     expect(user).not.toContain(RUMOR.sentence)
+  })
+})
+
+/** 0.9.4 keeps what depends on the cast out of `system`, so its cached prefix holds across scenes. */
+describe('buildScenePrompt — the rules of one scene', () => {
+  const build = (outfitReady: PromptState['outfitReady']) =>
+    buildScenePrompt([sarah], 'wave', { ...promptState(), outfitReady }, 'SETTING', 'READER')
+
+  it('are a part of the user message, between now and the lorebook', () => {
+    const { parts = [], system, user } = build({ 'char-1': ['swim'] })
+    const ids = parts.map((part) => part.id)
+    expect(ids.indexOf('sceneRules')).toBeGreaterThan(ids.indexOf('now'))
+    const rules = parts.find((part) => part.id === 'sceneRules')
+    expect(rules?.role).toBe('user')
+    expect(rules?.text).toContain('JSON RULES FOR THIS SCENE')
+    expect(user).toContain(rules?.text)
+    expect(system).not.toContain('JSON RULES FOR THIS SCENE')
+  })
+
+  it('leave the system prompt the same whatever the cast has ready', () => {
+    expect(build({ 'char-1': ['swim', 'pe'] }).system).toBe(build({}).system)
   })
 })

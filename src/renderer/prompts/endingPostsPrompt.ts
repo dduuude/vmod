@@ -198,6 +198,9 @@ export function buildEndingPostsPrompt(
 ): StructuredRequest {
   const him = readerAmongCast(input.readerPronouns).him
   const user = [
+    'READER',
+    reader,
+    '',
     ...spaced(semesterBlock(input.season, input.readerGraduated)),
     ...spaced(characterBlock(input)),
     ...spaced(posterBlock(input)),
@@ -210,14 +213,12 @@ export function buildEndingPostsPrompt(
   ].join('\n')
 
   return {
+    // The slot opening's system prompt, word for word; READER opens the user message.
     system: [
       narrationPersonaFor(input.lessNsfwText, input.globalTextEdits, input.readerPronouns),
       '',
       'SETTING',
-      setting,
-      '',
-      'READER',
-      reader
+      setting
     ].join('\n'),
     user,
     schema: SCHEMA,

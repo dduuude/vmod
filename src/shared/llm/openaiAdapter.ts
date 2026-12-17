@@ -13,7 +13,7 @@ export interface OpenAiError {
   code?: number | string
   message?: string
   type?: string
-  metadata?: { reasons?: unknown }
+  metadata?: { reasons?: unknown; limit_source?: unknown; reason?: unknown }
 }
 
 /** How a failure names the URL it was sent to: the Settings field, and what should have answered there. */
@@ -67,6 +67,19 @@ export function statusOf(error: OpenAiError | undefined): number {
 }
 
 /**
+ * True when a 402 is a router holding too much for requests already out, not an empty balance:
+ * OpenRouter names its in-flight budget in the envelope's metadata, and in its message.
+ */
+function inFlightBudgetFull(envelope: OpenAiError | undefined): boolean {
+  const metadata = envelope?.metadata
+  return (
+    metadata?.limit_source === 'openrouter_in_flight_budget' ||
+    metadata?.reason === 'in_flight_budget_exhausted' ||
+    /in-flight requests/i.test(envelope?.message ?? '')
+  )
+}
+
+/**
  * The `AppError` a status and the endpoint's error envelope amount to; `bodyDetail` is what a
  * body carrying no envelope contributes in its place, and `wording` names the URL. Never throws.
  */
@@ -94,6 +107,16 @@ export function classify(
   }
   if (status === 403) {
     return appError('LLM_REQUEST_REJECTED', `${label} rejected the API key (HTTP 403).`, detail)
+  }
+  if (status === 402 && inFlightBudgetFull(envelope)) {
+    // Clears as the requests already out settle, so it is resent like a busy service.
+    return appError(
+      'LLM_IN_FLIGHT_BUDGET',
+      envelope?.message
+        ? envelope.message
+        : `${label} has too many requests out for the credits left (HTTP 402).`,
+      detail
+    )
   }
   if (status === 402) {
     // An endpoint that bills the player says how much is left better than we can.
@@ -275,6 +298,8 @@ export const openaiAdapter: LlmAdapter = {
         reasoning_effort: thinkingLevel,
         // Top level, and only where the player picked one: a server that knows no tiers may refuse it.
         ...(serviceTier ? { service_tier: serviceTier } : {}),
+        // The routing key that keeps calls sharing a prefix on one cache, only where the host takes it.
+        ...(provider.promptCacheKey && request.cacheKey ? { prompt_cache_key: request.cacheKey } : {}),
         // A chat-completions server that names no cap of its own answers in a few hundred
         // tokens; sent so a reply that ran out of room is unambiguous when read back, and the
         // player's own cap where one is set.

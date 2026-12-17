@@ -95,6 +95,7 @@ export const PROMPT_PARTS = [
   'reader',
   'cast',
   'now',
+  'sceneRules',
   'class',
   'lorebook',
   'modLines',
