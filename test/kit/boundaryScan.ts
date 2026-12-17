@@ -255,19 +255,28 @@ export function scanGame(
 /**
  * The kit's own rule: only its `bridge/` files name core, and the rest import each other, React
  * and `motion`. A kit file reaching `@shared` or `src/` would be a hole in the boundary.
+ *
+ * `tool/` is `vxmod`, a program of its own: Node and the packages it declares are its to import,
+ * core is not, and nothing else in the kit may import it. `stand-in/` ships as it is written, so
+ * its types name the kit as a mod does.
  */
 export function scanKit(root: string): Violation[] {
   const base = 'packages/modkit/src'
   const violations: Violation[] = []
   for (const file of files(root, [`${base}/**/*.ts`, `${base}/**/*.tsx`])) {
     if (file.startsWith(`${base}/bridge/`)) continue
+    const tool = file.startsWith(`${base}/tool/`)
+    const standIn = file.startsWith(`${base}/stand-in/`)
     for (const specifier of importsOf(readFileSync(posix.join(root, file), 'utf8'))) {
       const fail = (reason: string): void => void violations.push({ file, specifier, reason })
       if (specifier.startsWith('.')) {
         const target = posix.normalize(posix.join(posix.dirname(file), specifier))
         if (!target.startsWith(`${base}/`)) fail(`reaches outside the kit: \`${target}\``)
+        else if (!tool && target.startsWith(`${base}/tool/`)) fail('is for the command alone')
         continue
       }
+      if (tool && !specifier.startsWith('@')) continue
+      if (standIn && specifier.startsWith('@vx/modkit/')) continue
       const bare = specifier.split('/')[0]
       if (bare !== 'react' && bare !== 'react-dom' && bare !== 'motion') fail('not the kit\'s to import')
     }
