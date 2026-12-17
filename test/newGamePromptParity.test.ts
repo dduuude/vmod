@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import * as classes from '../src/renderer/prompts/classPrompt'
 import * as profiles from '../src/renderer/prompts/profilePrompt'
 import { defaultBlockText, textingPersonaFor } from '../src/renderer/prompts/promptBlocks'
-import fixture from './fixtures/upstream092PromptHashes.json'
+import fixture from './fixtures/upstream094PromptHashes.json'
 import { newGamePromptCases, promptFingerprint } from './fixtures/newGamePromptCases'
 
-describe('unedited prompts match official Venus University 0.9.2', () => {
+describe('unedited prompts match official Venus University 0.9.4', () => {
   const requests = newGamePromptCases({ ...classes, ...profiles })
   it('covers the same pinned upstream cases', () => {
-    expect(fixture.upstream).toBe('7615a5a6d3097c642ab07f2cf17167cb0c104bb9')
+    expect(fixture.upstream).toBe('4923fd87f68dc07ba8efb41ca5620efb72c8fa7c')
     expect(requests.map(row => row.name)).toEqual(fixture.cases.map(row => row.name))
   })
   for (const { name, sha256 } of fixture.cases) {

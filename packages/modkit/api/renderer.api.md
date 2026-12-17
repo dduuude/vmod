@@ -1778,6 +1778,7 @@ export interface TextingPromptState {
     // (undocumented)
     date: number;
     globalTextEdits?: TextEdits<GlobalTextId>;
+    graduating?: readonly string[];
     heldPlan?: string;
     heldUntil?: {
         date: number;

@@ -484,7 +484,8 @@ A few of the game's own readers, each declared as `renderer:<name>` or `shared:<
   is one of New Game's (The game's prompt text and its scene calls, below).
 - `blockText`, `SCENE_TEXT_IDS`, `GLOBAL_TEXT_IDS`, `PROMPT_PARTS`, `CLASS_CATALOG_RANGES` and
   `DEFAULT_CLASS_CATALOG` (`shared`): the text blocks' ids and how an edit is read, the parts a scene
-  builder emits, and the class call's pool sizes with the range each is kept to.
+  builder emits, and the class call's pool sizes with the range each is kept to. `jsonRules` is the
+  reply format every scene shares, and `sceneRules` the wardrobe and CG rules of this one's cast.
 - `validateRecord` and `assertSafeId` (`shared`): the game's checks for a record read from disk and
   for an id that becomes a path segment.
 - `READER_SPEAKER` and `charKeyOf(firstName, lastName)` (`shared`): the speaker of the reader's own

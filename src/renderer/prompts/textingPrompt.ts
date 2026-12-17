@@ -171,6 +171,8 @@ export interface TextingPromptState {
    * open through an absence, so this is what says she is texting from somewhere else.
    */
   springBreakAway?: readonly string[] | null
+  /** Who graduates at this semester's ceremony, by charId — read for the lorebook's people. */
+  graduating?: readonly string[]
   /** The graduate back in town for Homecoming, as a charId; absent on every other slot. */
   homecomingVisitor?: string
   /** How old she is, by charId; with none her heading carries only her pronouns. */
@@ -434,7 +436,15 @@ export function buildTextingPrompt(
   const today = occasionLoreLines(state.date, state.time, state.calendar)
 
   // An entry's standings are measured against the one girl on the thread.
-  const relations = { relationships: state.npcRelationships, present: [character] }
+  const loreContext = {
+    relations: { relationships: state.npcRelationships, present: [character] },
+    plans: state.upcomingPlans,
+    visitor: state.homecomingVisitor,
+    time: state.time,
+    springBreakAway: state.springBreakAway,
+    graduating: state.graduating ?? [],
+    readerPronouns: state.readerPronouns
+  }
   // The ambient entries nothing in the thread named, minus any the scan already fires.
   const ambient = ambientLoreCharacters(state.roster, [character], state.npcRelationships).filter(
     (other) => !new RegExp(keyPattern(other.firstName, false), 'iu').test(scan)
@@ -453,19 +463,9 @@ export function buildTextingPrompt(
       state.charInfo,
       state.date,
       state.calendar.season,
-      relations,
-      state.upcomingPlans,
-      state.homecomingVisitor
+      loreContext
     ),
-    ...characterLoreForIds(
-      ambient,
-      state.charInfo,
-      state.date,
-      state.calendar.season,
-      relations,
-      state.upcomingPlans,
-      state.homecomingVisitor
-    ),
+    ...characterLoreForIds(ambient, state.charInfo, state.date, state.calendar.season, loreContext),
     // Only this slot's texts: an older one's "last night" was a different night.
     ...recapLore(
       thread
@@ -546,7 +546,7 @@ export function buildTextingPrompt(
     // Where she is spending the break: on a thread, the only thing saying she has left campus.
     ...springBreakLines(
       character,
-      info?.springBreakPlans,
+      info,
       state.springBreakAway,
       character.charId,
       state.date,
