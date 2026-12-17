@@ -167,6 +167,14 @@ describe('a picture of two', () => {
     expect(prompts.right).toContain(right)
   })
 
+  it('only drops a resting head when it meets the other person', () => {
+    for (const rest of ['her hand', 'her pillow', 'the headboard']) {
+      const action = `She rests her head on ${rest}`
+      expect(withoutTouching(action)).toBe(action)
+    }
+    expect(withoutTouching('She rests her head on her shoulder')).toBe('She')
+  })
+
   it('keeps their room and the place after touching', () => {
     const prompts = buildDuoPhotoPrompt(
       risa,

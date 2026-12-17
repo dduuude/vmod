@@ -931,14 +931,19 @@ export interface DuoPhotoPrompts {
   negative: string
 }
 
+/** A person to lean on. Read the noun after "her" to tell a shoulder from a pillow. */
+const FACE_TARGET = '(?= (?:(?:his|her|their) (?:shoulders?|chest|neck|cheeks?|lap|arms?|back|friend|head|forehead|face)\\b|' +
+  'him\\b|each other\\b|the reader\\b|(?:her|his|hers|theirs)\\b(?=$|[.,;:!?]| (?:and|while|as)\\b)))'
+
 /**
  * Words for the two of them meeting face to face. Each keeps to their own half of a picture of
  * two, so a hug or a hand across holds, but faces brought together bled into each other. A kiss
  * she blows at the camera touches nobody.
  */
-const FACE_WORDS = '(?:(?<!blowing a |blows a )kiss\\w*|cheek to cheek|nuzzl\\w*|nose to nose|face to face|' +
-  '(?:cheeks?|foreheads?|heads?|faces?) (?:pressed |resting |leaning )?(?:together|touching|against|to (?:his|hers?|theirs?|each other)\\b)|' +
-  '(?:rests?|resting|lays?|laying|leans?|leaning) (?:her|his|their) (?:head|cheek) on)'
+const FACE_WORDS = '(?:(?<!\\b(?:blow(?:s|ing|n)?|blew) (?:him|her|them|you|the viewer|a) (?:a )?)kiss\\w*|' +
+  'cheek to cheek|nuzzl\\w*|nose to nose|face to face|' +
+  '(?:cheeks?|foreheads?|heads?|faces?) (?:pressed |resting |leaning )?(?:together|touching|(?:against|to|on)' + FACE_TARGET + ')|' +
+  '(?:rests?|resting|lays?|laying|leans?|leaning) (?:her|his|their) (?:head|cheek) on' + FACE_TARGET + ')'
 
 /** A clause with the two faces together, up to where it ends. */
 const TOUCHING = new RegExp(
@@ -1351,6 +1356,9 @@ function stripSceneNames(value: string, people: readonly Character[]): string {
   return value.replace(new RegExp(`\\b(${match})(['’]s)?\\b`, 'g'), (_: string, name: string, possessive: string | undefined, at: number) => {
     const male = byName.get(name.toLowerCase())
     const before = value.slice(0, at), after = value.slice(at + name.length + (possessive?.length ?? 0))
+    // After a time word a month still names the month.
+    if (!possessive && /^(?:January|February|March|April|May|June|July|August|September|October|November|December)$/i.test(name) &&
+      /\b(?:(?:in|on|since|until|by|early|late|last|next|this)\s+|mid-)$/i.test(before)) return name
     // After an article, or before another capitalised word, it is a place's name: "the Rose Garden".
     if (male !== null && (/\b(?:the|a|an)\s+$/i.test(before) || /^\s+[A-Z]/.test(after)) && !possessive) return name
     if (male == null || before.trim() === '') return ''
@@ -1404,16 +1412,21 @@ const FRAME_WORDS: Record<SceneFrame, { group: string; solo: string; anima: stri
 }
 
 /** "The camera" said where people look is the viewer: said of a camera, one was drawn. */
-function lookedAt(value: string, people: readonly Character[]): string {
-  return towardViewer(stripSceneNames(value, people))
+function lookedAt(value: string, people: readonly Character[], taking = false): string {
+  return towardViewer(stripSceneNames(value, people), taking)
 }
 
-/** Her own phone is her hands and a screen is a screen; any other camera, lens or phone is the viewer. */
-function towardViewer(value: string): string {
+/**
+ * Where someone looks, with no camera in it. The one taking a selfie looks at the viewer through
+ * their own phone; anyone else's own phone stays a phone, and their own camera or lens their hands.
+ * A device not placed somewhere becomes the viewer.
+ */
+function towardViewer(value: string, taking = false): string {
   return value
-    .replace(/\b(her|his|their|my|your) (?:phone|camera|lens)(?: screen)?\b/gi, '$1 hands')
-    .replace(/\b(?:the |a )?(?:camera|lens|phone) screen\b/gi, 'the screen')
-    .replace(/\b(?:the |a )?(?:camera|lens|phone)\b/gi, 'the viewer')
+    .replace(/\b(?:her|his|their|my|your) (?:phone|camera|lens)(?: screen)?\b/gi, own => taking ? 'the viewer' : own)
+    .replace(/\b(her|his|their|my|your) (?:camera|lens)(?: screen)?\b/gi, '$1 hands')
+    .replace(/(?<!['’]s |\b(?:her|his|their|my|your) )\b(?:the |a )?(?:camera|lens|phone) screen\b/gi, 'the screen')
+    .replace(/(?<!['’]s |\b(?:her|his|their|my|your) )\b(?:the |a )?(?:camera|lens|phone)\b(?!\s+(?:on|in|at|by|near|under|over|beside|behind|next to|from|of|with)\b)/giu, 'the viewer')
 }
 
 /** Eyes closed, said as where someone looks: they look at nothing. */
@@ -1460,7 +1473,8 @@ function placedGroupText(shot: ScenePhotoShot, people: readonly Character[], lab
   const focus = shot.focus
   const lead = focus?.key ? order.find(one => one.person.charId === focus.key) : undefined
   // An older photo says where everyone looks once.
-  const looking = focus?.lookingAt ? lookedAt(focus.lookingAt, people) : ''
+  const looking = focus?.lookingAt
+    ? lookedAt(focus.lookingAt, people, shot.shot === 'selfie' && focus.key === shot.poster) : ''
   const focusLine = posed ? 'Everyone is looking at the viewer'
     : lead && focus?.doing
       ? `The ${lead.label} is ${stripSceneNames(focus.doing, people)}${looking ? `; the others are looking at ${looking}` : ''}`
@@ -1479,7 +1493,7 @@ function placedGroupText(shot: ScenePhotoShot, people: readonly Character[], lab
     }
     const taking = shot.shot === 'selfie' && person.charId === shot.poster
     const closed = !posed && EYES_CLOSED.test(moment.lookingAt ?? '')
-    const looks = !posed && !closed && moment.lookingAt ? lookedAt(moment.lookingAt, people) : ''
+    const looks = !posed && !closed && moment.lookingAt ? lookedAt(moment.lookingAt, people, taking) : ''
     // Empty hands go unsaid: the action says what they do.
     return [
       `${POSITION_WORDS[moment.position!]}, the ${label}`,
@@ -1517,7 +1531,8 @@ function momentExtras(shot: ScenePhotoShot, moment: ScenePhotoMoment | undefined
   const holding = held ? `Holding ${held}` : ''
   const looks = posed ? 'Looking at the viewer'
     : EYES_CLOSED.test(moment.lookingAt ?? '') ? 'Eyes closed'
-      : moment.lookingAt ? `Looking at ${lookedAt(moment.lookingAt, people)}` : ''
+      : moment.lookingAt
+        ? `Looking at ${lookedAt(moment.lookingAt, people, shot.shot === 'selfie' && moment.key === shot.poster)}` : ''
   return [holding, looks].filter(Boolean)
 }
 
@@ -1615,7 +1630,8 @@ export function sceneDuoParts(shot: ScenePhotoShot | undefined, left: Character,
     const moment = shot.people.find(one => one.key === person.charId)
     const looks = posed ? 'looking at viewer'
       : EYES_CLOSED.test(moment?.lookingAt ?? '') ? 'closed_eyes'
-        : moment?.lookingAt ? `looking at ${lookedAt(moment.lookingAt, people)}` : ''
+        : moment?.lookingAt
+          ? `looking at ${lookedAt(moment.lookingAt, people, shot.shot === 'selfie' && person.charId === shot.poster)}` : ''
     return [scenePhotoSentence(shot, person.charId, people), looks].filter(Boolean).join(', ')
   }
   const held = (person: Character): string => {
@@ -1891,8 +1907,16 @@ export function photoPersonLabels(people: readonly Character[]): string[] {
 export function withoutPersonParts(text: string, label: string, otherLabels: readonly string[]): string {
   const lower = text.toLowerCase()
   const escape = (value: string) => value.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const own = new RegExp(`\\b${escape(label)}\\b`, 'g')
+  let own = new RegExp(`\\b${escape(label)}\\b`, 'g')
   const others = otherLabels.map(other => new RegExp(`\\b${escape(other)}\\b`, 'g'))
+  // SDXL calls them "her" and "her friend". Keep the shared setting outside their parts.
+  const friend = /\b(?:her|his|their) friend\b/g
+  if (others.length && friend.test(lower) && !others.some(pattern => pattern.test(lower))) {
+    others.push(friend)
+    if (lower.search(own) < 0) {
+      own = /(?:^|(?<=[.!?:] |while |of ))(?:she|he|her|him)\b(?! friend\b)|(?<=, )(?:her|him) (?=\w+ing\b)/g
+    }
+  }
   let rest = ''
   let from = 0
   for (const found of lower.matchAll(own)) {

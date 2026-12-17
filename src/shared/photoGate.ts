@@ -182,6 +182,7 @@ const SUGGESTIVE_WORDS = [
   'in bed',
   'bedroom eyes',
   'shower',
+  'showering',
   'bath',
   'changing room',
   'skimpy',

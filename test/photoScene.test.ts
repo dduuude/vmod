@@ -201,8 +201,8 @@ describe('the words of a scene photo', () => {
     expect(scenePhotoText(shotOf({ action: 'She waits in the Rose Garden' }), [may])).toContain('in the Rose Garden')
   })
 
-  it('reads her own phone as her hands and a bare "nothing" alone as closed eyes', () => {
-    expect(scenePhotoText(shotOf({ looking_at: 'her phone' }), [may])).toContain('Looking at her hands')
+  it('keeps her own phone in a candid photo and reads a bare "nothing" alone as closed eyes', () => {
+    expect(scenePhotoText(shotOf({ looking_at: 'her phone' }), [may])).toContain('Looking at her phone')
     expect(scenePhotoText(shotOf({ looking_at: 'the camera screen' }), [may])).toContain('Looking at the screen')
     expect(scenePhotoText(shotOf({ looking_at: 'the camera' }), [may])).toContain('Looking at the viewer')
     expect(scenePhotoText(shotOf({ looking_at: 'nothing in particular' }), [may])).not.toContain('Eyes closed')

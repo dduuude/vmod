@@ -262,6 +262,14 @@ or the gesture.
 
 ## 1.10.0
 
+- In a photo of two, a head resting on a pillow or a kiss blown across the room no longer costs
+  that person their own action.
+- Sitting on a towel or standing by the pool showers no longer costs a feed post its picture.
+- A friend's part of an SDXL feed photo is judged on what the friend is doing.
+- In a candid scene photo, someone looking at a phone, theirs or anyone's, looks at it, not out
+  of the photo.
+- A month in a scene photo stays a month even when someone shares its name.
+
 - Draw and crop a portrait for your Bunnyboard profile from the **Your look** editor.
 - Each engine has its own switch to include you in scene photos, using the look you saved. Only
   a friend or your partner posts a photo of you.

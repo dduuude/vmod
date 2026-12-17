@@ -141,6 +141,10 @@ const HARMLESS_PHRASES = [
   /\bsports? bras?\b/g,
   /\b(?:shoe ?)?laces\b|\blac(?:e|es|ed|ing) up\b/g,
   /\b(?:baby|bridal|meteor|rain|light|april) showers?\b/g,
+  /\b(?:pool|beach|outdoor|by the) showers\b/g,
+  /\b(?:sits?|sitting|sat|lies?|lying|lays?|laying|spread(?:s|ing)? out)(?: down)? on (?:a |the |her |his |their )?towels?\b(?! around)/g,
+  /\b(?:holds?|holding|held|carr(?:y|ies|ying|ied)) (?:a |the |her |his |their )?towels?\b(?! around)/g,
+  /\bdr(?:y|ies|ying|ied) (?:off|(?:her|his|their) (?:hair|face|hands?)) with (?:a |the |her |his |their )?towels?\b/g,
   /\b(?:beach|gym|hand|kitchen|paper|tea|dish) towels?\b/g,
   /\btowel (?:around|over|draped over|slung over|on) (?:her|his|their) (?:neck|shoulders?)\b/g,
   /\b(?:mid-thigh|thigh-length)\b/g
