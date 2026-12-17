@@ -1,12 +1,13 @@
 import { recoverPhotoSwap } from './photoSwap'
 import { constants } from 'fs'
-import { copyFile, lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from 'fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, rm, rmdir } from 'fs/promises'
 import { basename, dirname, join, resolve } from 'path'
 import { modDataPath, sniffImageFile, writeAtomicBytes } from '@vx/modkit/main'
 import { SAFE_CHAR_ID, assertSafeCharId, assertSafePlaythroughId, appError } from '@vx/modkit/shared'
 import { isPhotoFile, isPhotoSidecar, pngPhotoOf } from '../shared/photoFiles'
 import { isPhotoTier } from '../shared/photoGate'
 import type { PhotoSidecar } from '../shared/photoTypes'
+import { PLAYER_PORTRAIT_FILES, type PlayerPortraitFile } from '../shared/photoPlayerLook'
 import { PHOTO_FEATURE_ID } from '../shared/photoSwitches'
 
 /** Photo's own files, and the per-character folders older builds left beside native photos. */
@@ -33,6 +34,32 @@ export function photoPlaythroughPath(pid: string): string {
 /** The legacy parent also contains native camera-roll files, which Photo never enumerates as its own. */
 export function legacyPhotosRoot(pid: string): string {
   return join(photoPlaythroughPath(pid), 'photos')
+}
+
+/** The reader's own data has a reserved seat outside the character folders. */
+export function playerFolder(pid: string): string {
+  assertSafePlaythroughId(pid)
+  return join(getPhotosRoot(pid), '_player')
+}
+
+/** The reader's folder is absent or a real directory under the playthrough's mod data. */
+export async function playerFolderExists(folder: string): Promise<boolean> {
+  try {
+    if (!(await lstat(folder)).isDirectory() || !(await unlinkedFolder(folder))) {
+      throw appError('PHOTO_FILE_INVALID', 'The portrait folder is not a regular directory.')
+    }
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+/** Lists only the fixed reader files, excluding render scratch and the swap journal. */
+export async function playerPhotoNames(folder: string): Promise<PlayerPortraitFile[]> {
+  if (!(await playerFolderExists(folder))) return []
+  const entries = await readdir(folder, { withFileTypes: true })
+  return PLAYER_PORTRAIT_FILES.filter(name => entries.some(entry => entry.name === name && entry.isFile()))
 }
 
 /** One character's new photo folder. */
@@ -62,11 +89,13 @@ async function regularFile(path: string): Promise<boolean> {
 
 /** Refuses folders reached through a link, while Windows paths remain case-insensitive. */
 async function unlinkedFolder(folder: string): Promise<boolean> {
-  const actual = await realpath(folder)
-  const requested = resolve(folder)
-  return process.platform === 'win32'
-    ? actual.toLowerCase() === requested.toLowerCase()
-    : actual === requested
+  // Every playthrough's files live under the data folder's saves. Links above the data folder are
+  // the player's own setup and are followed; any link from saves down to the folder is refused.
+  for (let path = resolve(folder); ; path = dirname(path)) {
+    if ((await lstat(path)).isSymbolicLink()) return false
+    if (basename(path) === 'saves') return true
+    if (dirname(path) === path) return false
+  }
 }
 
 /** The real character folders under a root, excluding the native camera roll's files. */
@@ -108,6 +137,15 @@ export async function readPhotoSidecar(path: string): Promise<PhotoSidecar | und
         (info.left === undefined) !== (info.right === undefined) ||
         (info.lora !== undefined && (!info.lora || typeof info.lora.name !== 'string' ||
           typeof info.lora.weight !== 'number' || !Number.isFinite(info.lora.weight))) ||
+        (info.engine !== undefined && info.engine !== 'anima') ||
+        (info.engine === 'anima' && (info.couple !== undefined || info.left !== undefined)) ||
+        (info.people !== undefined && (!Array.isArray(info.people) || !info.people.length ||
+          !info.people.every((id: unknown) => typeof id === 'string' && SAFE_CHAR_ID.test(id)))) ||
+        (info.halfLoras !== undefined && (info.couple !== 'ppm' || !Array.isArray(info.halfLoras) ||
+          info.halfLoras.length !== 2 || !Array.isArray(info.people) || info.people.length !== 2 ||
+          !info.halfLoras.every((lora: unknown) => lora === null || (typeof lora === 'object' &&
+            typeof (lora as { name?: unknown }).name === 'string' &&
+            Number.isFinite((lora as { weight?: unknown }).weight))))) ||
         (info.orientation !== undefined && info.orientation !== 'wide') ||
         (info.couple !== undefined && (info.couple !== 'ppm' || info.left === undefined || info.right === undefined))) return undefined
     return info as PhotoSidecar

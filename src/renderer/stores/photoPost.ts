@@ -3,8 +3,12 @@ import { postPhoto } from './photoRecords'
 import { photoInvoke } from './photoInvoke'
 import { redrawPhoto, RENDER_PATIENCE_MS } from './photoRedraw'
 import { allowedPostTier, settlePhoto, type PhotoTier } from '../../shared/photoGate'
-import type { ChatPhoto, PhotoRenderOptions } from '../../shared/photoTypes'
-import type { SocialPost } from '@vx/modkit/shared'
+import { photoCompanionIds, type ChatPhoto, type PhotoRenderOptions } from '../../shared/photoTypes'
+import { photoPersonLabels, scenePhotoText, withoutPersonParts } from '../../shared/photoPrompt'
+import { SCENE_READER_KEY, sceneReaderPerson, type ScenePhotoShot } from '../../shared/photoScene'
+import { describedPhotoTier } from '../../shared/photoGate'
+import { photoPeople } from '../../shared/photoDuo'
+import type { Character, SocialPost } from '@vx/modkit/shared'
 import { photoGame } from './photoGame'
 import {
   canSendPhotos,
@@ -13,6 +17,7 @@ import {
   setFeedPostPhoto
 } from './localPhotoStore'
 import { noNsfwImages } from '@vx/modkit/renderer'
+import { photoCompanion } from './photoPeople'
 import { renderPhoto } from './photoWebp'
 
 /**
@@ -39,7 +44,7 @@ import { renderPhoto } from './photoWebp'
 function settlePostPhoto(
   image: string | undefined,
   charId: string,
-  friendId?: string
+  companions: readonly Pick<Character, 'gender'>[]
 ): { tier: PhotoTier; scene: string } | null {
   const scene = image?.trim()
   if (!scene || !canSendPhotos()) return null
@@ -48,13 +53,15 @@ function settlePostPhoto(
   const game = photoGame()
   const character = game.characters[charId]
   if (!character) return null
-  const friend = friendId ? game.characters[friendId] : undefined
+  const genders = companions.map(genderOf)
+  const gender = genderOf(character)
+  const companionGender = genders.find(other => other !== gender) ?? genders[0]
   const verdict = settlePhoto({
     sendPhoto: true,
     photoPrompt: scene,
     allowed,
-    gender: genderOf(character),
-    ...(friend ? { companionGender: genderOf(friend) } : {})
+    gender,
+    ...(companionGender ? { companionGender } : {})
   })
   if (!verdict.send) {
     if (verdict.note) console.log(`[feed] no picture on a post: ${verdict.note}`)
@@ -79,14 +86,25 @@ async function reservePostPhotoName(charId: string): Promise<string | null> {
 }
 
 /** What a picture of two may show past everyday clothes. */
-const SWIMWEAR = /\b(swim\w*|bikini\w*)/i
+const SWIMWEAR = /\b(swim\w*|bikini\w*)/gi
+
+/**
+ * Whether words stay within a feed picture of others: everyday clothes, or swimwear and nothing
+ * else past them. Swimwear named beside something more revealing does not excuse it.
+ */
+function withinFeedLimit(text: string, gender: ReturnType<typeof genderOf>): boolean {
+  const tier = describedPhotoTier(text, gender)
+  if (tier === 'everyday') return true
+  if (tier === 'explicit' || !text.match(SWIMWEAR)) return false
+  return describedPhotoTier(text.replace(SWIMWEAR, ''), gender) === 'everyday'
+}
 
 /** A picture a post has settled on and reserved a name for, waiting on the post it belongs to. */
 export interface PreparedPostPhoto {
   shot: { tier: PhotoTier; scene: string }
   file: string
-  /** The friend beside her in it, by charId. */
-  with?: string
+  companions?: string[]
+  sceneShot?: ScenePhotoShot
 }
 
 /**
@@ -103,20 +121,53 @@ export interface PreparedPostPhoto {
 export async function preparePostPhoto(
   charId: string,
   image: string | undefined,
-  // The friend beside her in a group photo, by charId; the scene they shared settled it.
-  friendId?: string
+  companionIds: readonly string[] = []
 ): Promise<PreparedPostPhoto | null> {
-  const shot = settlePostPhoto(image, charId, friendId)
+  const shot = settlePostPhoto(image, charId, photoPeople(companionIds, id => photoGame().characters[id]))
   if (!shot) return null
+  const game = photoGame()
+  const poster = game.characters[charId]
+  const companions = companionIds.filter(id => game.characters[id])
+  if (poster && companions.length) {
+    // The poster may be suggestive; a friend is shown only in everyday clothes or swimwear. Her
+    // part of the words is everything but the poster's own, and words that show her past that
+    // go up without a picture rather than drawn without her against their own description.
+    const people = [poster, ...companions.map(id => game.characters[id])]
+    const [own, ...others] = photoPersonLabels(people)
+    const rest = withoutPersonParts(shot.scene, own, others)
+    const friends = people.slice(1).map(genderOf)
+    if (friends.some(gender => !withinFeedLimit(rest, gender))) {
+      console.log('[photo] a picture showing a friend past everyday clothes goes up as words')
+      return null
+    }
+  }
   const file = await reservePostPhotoName(charId)
   if (!file) return null
-  // A friend is in it only in everyday clothes or swimwear: past that is hers alone to post.
-  const dressed =
-    shot.tier === 'everyday' || (shot.tier === 'suggestive' && SWIMWEAR.test(shot.scene))
-  const friend = friendId && dressed ? photoGame().characters[friendId] : undefined
-  if (friendId && !friend)
-    console.log('[photo] the friend is left out of a picture past everyday clothes')
-  return { shot, file, ...(friend ? { with: friend.charId } : {}) }
+  return { shot, file, ...(companions.length ? { companions } : {}) }
+}
+
+/** A scene answer is all or nothing when its public picture cannot be made. */
+export async function prepareScenePostPhoto(
+  poster: Character, sceneShot: ScenePhotoShot
+): Promise<PreparedPostPhoto | null> {
+  // Everyone in it but the poster, who may have taken it of the others.
+  const companions = sceneShot.people.map(person => person.key).filter(id => id !== poster.charId)
+  const game = photoGame()
+  const people = photoPeople(companions, id => id === SCENE_READER_KEY && sceneShot.reader
+    ? sceneReaderPerson(sceneShot.reader) : game.characters[id])
+  if (people.length !== companions.length) return null
+  const pictured = sceneShot.people.some(person => person.key === poster.charId) ? [poster, ...people] : people
+  const scene = scenePhotoText(sceneShot, pictured)
+  // Each action is held to the feed's limit too: an SDXL half draws its own action, which the
+  // shared words below may not carry.
+  if (sceneShot.people.some(({ key, description }) =>
+    !withinFeedLimit(description, genderOf(pictured.find(person => person.charId === key)))
+  )) return null
+  // The reader is no character, so the people already read stand in for the keys.
+  const shot = settlePostPhoto(scene, poster.charId, people)
+  if (!shot || (shot.tier !== 'everyday' && !withinFeedLimit(scene, genderOf(poster)))) return null
+  const file = await reservePostPhotoName(poster.charId)
+  return file ? { shot, file, companions, sceneShot } : null
 }
 
 export { RENDER_PATIENCE_MS } from './photoRedraw'
@@ -145,7 +196,8 @@ export function holdPostPhoto(
     scene,
     file: prepared.file,
     held: true,
-    ...(prepared.with ? { with: prepared.with } : {})
+    ...(prepared.sceneShot ? { sceneShot: prepared.sceneShot } : {}),
+    ...(prepared.companions ? { companions: prepared.companions } : {})
   })
 }
 
@@ -213,9 +265,9 @@ async function drawPostPhoto(charId: string, postId: string): Promise<void> {
   if (!playthroughId || !character || !photo?.file || !photo.scene) return
   const key = keyOf(playthroughId, postId)
   if (drawing.has(key)) return
-  const { tier, scene, file } = photo
-  const drawn: ChatPhoto = { tier, scene, file, ...(photo.with ? { with: photo.with } : {}) }
-  const friend = photo.with ? game.characters[photo.with] : undefined
+  const { tier, scene, file, sceneShot, pending: _pending, held: _held, failed: _failed, ...rest } = photo
+  const drawn: ChatPhoto = { ...rest, tier, scene, file, ...(sceneShot ? { sceneShot } : {}) }
+  const companions = photoPeople(photoCompanionIds(photo), id => photoCompanion(photo, id, key => game.characters[key]))
   const live = (): boolean =>
     photoGame().playthroughId === playthroughId && photoGame().run === game.run
 
@@ -230,7 +282,7 @@ async function drawPostPhoto(charId: string, postId: string): Promise<void> {
   }
 
   drawing.add(key)
-  const render = renderPhoto(playthroughId, character, tier, scene, file, friend)
+  const render = renderPhoto(playthroughId, character, tier, scene, file, companions, undefined, sceneShot)
     .catch((error: unknown) => ({
       ok: false as const,
       error: { code: 'PHOTO_THREW', message: String(error) }
@@ -300,7 +352,10 @@ export function startHeldPostPhoto(): void {
   if (!canSendPhotos()) return
   const held = Object.entries(game.charInfo).flatMap(([charId, info]) =>
     (info?.feed ?? [])
-      .filter((post) => postPhoto.read(post)?.held)
+      .filter(post => {
+        const photo = postPhoto.read(post)
+        return photo?.held
+      })
       .map((post) => ({ charId, post }))
   )
   held.sort((a, b) => a.post.date - b.post.date || a.post.time - b.post.time)
@@ -322,14 +377,8 @@ export function rerollPostPhoto(charId: string, postId: string): void {
   const game = photoGame()
   const photo = photoOf(charId, postId)
   if (!game.playthroughId || !photo?.file || !photo.scene || !canSendPhotos()) return
-  const { tier, scene, file } = photo
-  setFeedPostPhoto(charId, postId, {
-    tier,
-    scene,
-    file,
-    pending: true,
-    ...(photo.with ? { with: photo.with } : {})
-  })
+  const { failed: _failed, outAt, ...retry } = photo
+  setFeedPostPhoto(charId, postId, { ...retry, pending: true, ...(photo.sceneShot && outAt ? { outAt } : {}) })
   if (drawing.has(keyOf(game.playthroughId, postId))) return
   enqueue(charId, postId)
 }
@@ -349,7 +398,7 @@ export async function redrawPostPhoto(
     {
       playthroughId,
       character,
-      friend: photo?.with ? game.characters[photo.with] : undefined,
+      companions: photoPeople(photoCompanionIds(photo), id => photoCompanion(photo, id, key => game.characters[key])),
       read: () => photoOf(charId, postId),
       live: () => {
         const now = photoGame()

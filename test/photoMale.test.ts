@@ -242,13 +242,68 @@ describe('male coverage and gates', () => {
     expect(prompt.positive).not.toMatch(/\bnude\b|\bpenis\b|\bnipples\b/)
   })
 
+  it('reads a guy dressed in his shorts as everyday, whatever else comes off', () => {
+    expect(describedPhotoTier('In his gym shorts, winding down after practice', 'male')).toBe('everyday')
+    expect(describedPhotoTier('Shorts, shoes off, on the couch', 'male')).toBe('everyday')
+    expect(describedPhotoTier('in his shorts and socks, shoes off', 'male')).toBe('everyday')
+    expect(describedPhotoTier('in his shorts with his shoes off', 'male')).toBe('everyday')
+    expect(describedPhotoTier('in his shorts and taking his shoes off', 'male')).toBe('everyday')
+    expect(describedPhotoTier('He sits in his shorts and kicks shoes off', 'male')).toBe('everyday')
+    expect(describedPhotoTier('He is in his shorts and he slips shoes off', 'male')).toBe('everyday')
+    expect(
+      describedPhotoTier("He is in his shorts and his friend's kicking shoes off", 'male')
+    ).toBe('everyday')
+    expect(
+      describedPhotoTier('He is in his shorts and his friend kicks shoes off', 'male')
+    ).toBe('everyday')
+    expect(describedPhotoTier('In his shorts and taking his shoes right off', 'male')).toBe(
+      'everyday'
+    )
+    expect(describedPhotoTier('He is in his shorts and kicks shoes straight off', 'male')).toBe(
+      'everyday'
+    )
+    expect(describedPhotoTier('He sat in his shorts and took shoes off', 'male')).toBe('everyday')
+    expect(describedPhotoTier('He lounges in gym shorts and looks down at his phone.', 'male')).toBe(
+      'everyday'
+    )
+    expect(
+      describedPhotoTier('A mirror selfie in jeans, with a pair of boxers on the floor behind him.', 'male')
+    ).toBe('everyday')
+    expect(
+      describedPhotoTier('He sits on the couch in gym shorts and slips his shoes off.', 'male')
+    ).toBe('everyday')
+    expect(describedPhotoTier('He sat in his shorts and pulled boots off', 'male')).toBe('everyday')
+    expect(describedPhotoTier('still in his shorts and sitting down for coffee', 'male')).toBe(
+      'everyday'
+    )
+  })
+
   it.each([
     'naked in his room',
     'his penis in his hand',
     'bottomless wearing a shirt',
     'pulling down his boxers',
     'wearing only a shirt',
-    'nude below the waist'
+    'nude below the waist',
+    'his shorts pulled down',
+    'his shorts are pulled down',
+    'his boxers have been pulled off',
+    'his shorts are completely off',
+    'his boxers were slipped off',
+    'his shorts and socks are off',
+    'his shorts and a T-shirt are off',
+    'his shorts and his damp socks are off',
+    'his shorts and his running shoes are off',
+    'his shorts and wet socks are off',
+    'his pants and muddy boots are off',
+    'His shorts and socks off, sitting on the couch',
+    'His shorts and running shoes are off',
+    'His shorts and his canvas shoes are off',
+    'A mirror selfie, his shorts and damp socks off.',
+    'A mirror selfie, his shorts and white socks completely off.',
+    'His shorts and socks are on the floor off to one side.',
+    'He stands in his loose cotton shorts and socks pulled down around his ankles.',
+    'his shorts have been taken all the way off'
   ])('keeps %s behind the explicit gate', (caption) => {
     expect(describedPhotoTier(caption, 'male')).toBe('explicit')
     expect(

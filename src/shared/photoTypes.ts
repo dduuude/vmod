@@ -1,3 +1,4 @@
+import { readScenePhoto, type ScenePhotoShot } from './photoScene'
 import type { ModSlice } from '@vx/modkit/shared'
 import { PHOTO_FEATURE_ID } from './photoSwitches'
 
@@ -31,11 +32,29 @@ export interface PhotoRenderOptions {
   orientation?: PhotoOrientation
   /** The method the supplied duo prompts were built for; ppm when the supplied halves already use it. */
   couple?: PhotoCouple
+  /** Identifies the prompt draft; rendering still uses the configured engine. */
+  engine?: 'anima'
+  /** Draws without the LoRA the engine would use, once the player agreed to lose a missing one. */
+  noLora?: true
+}
+
+/** The LoRA a redraw would lose: `now` is what it would use instead, null for none. */
+export interface PhotoLoraChange {
+  engine: 'sdxl' | 'anima'
+  drawn: string
+  now: string | null
+  /** The drawn LoRA is no longer on ComfyUI, rather than changed in the settings. */
+  missing: boolean
+  /** `drawn` names the adapter the next render would ask for, not one the last render used. */
+  unused?: true
 }
 
 /** What reached ComfyUI, kept beside the picture rather than in the save. */
 export interface PhotoSidecar extends PhotoPrompts {
   schemaVersion: 1
+  engine?: 'anima'
+  /** The people actually drawn in an Anima photo, in prompt order. */
+  people?: string[]
   seed: number
   tier: string
   lora?: { name: string; weight: number }
@@ -43,11 +62,15 @@ export interface PhotoSidecar extends PhotoPrompts {
   orientation?: 'wide'
   /** Present only for a photo of two drawn with ComfyUI-ppm. */
   couple?: 'ppm'
+  /** Each half's own LoRA in a scene photo of two, in `people` order; null for a half drawn without one. */
+  halfLoras?: ({ name: string; weight: number } | null)[]
 }
 
 /** A recorded prompt, or today's reconstruction for a picture without a usable sidecar. */
 export interface PhotoInfo extends PhotoPrompts {
   recorded: boolean
+  engine?: 'anima'
+  people?: string[]
   seed?: number
   tier: string
   lora?: { name: string; weight: number }
@@ -81,6 +104,10 @@ export interface ChatPhoto {
   outAt?: number
   /** The friend beside her in it, by charId: a picture of two, drawn in her own folder. */
   with?: string
+  /** The people beside the poster, in prompt order. */
+  companions?: string[]
+  /** The engine and participants selected from the scene recap. */
+  sceneShot?: ScenePhotoShot
 }
 
 declare module './types' {
@@ -99,6 +126,10 @@ declare module './types' {
 }
 
 
+export function photoCompanionIds(photo: Pick<ChatPhoto, 'with' | 'companions'> | null | undefined): readonly string[] {
+  return photo?.companions ?? (photo?.with ? [photo.with] : [])
+}
+
 /** Validates the attachment without changing a save or discarding its optional state. */
 export function normalizePhoto(stored: unknown, legacy: Readonly<Record<string, unknown>>): ChatPhoto | null {
   const raw = stored !== undefined ? stored : legacy.photo
@@ -109,10 +140,16 @@ export function normalizePhoto(stored: unknown, legacy: Readonly<Record<string, 
   for (const key of ['scene', 'file', 'with'] as const) {
     if (typeof value[key] === 'string') photo[key] = value[key]
   }
+  if (Array.isArray(value.companions) && value.companions.length &&
+      value.companions.every((id): id is string => typeof id === 'string' && id.length > 0)) {
+    photo.companions = [...new Set(value.companions)]
+  }
   for (const key of ['held', 'pending', 'failed'] as const) {
     if (value[key] === true) photo[key] = true
   }
   if (typeof value.outAt === 'number' && Number.isFinite(value.outAt)) photo.outAt = value.outAt
+  const shot = readScenePhoto(value.sceneShot)
+  if (shot) photo.sceneShot = shot
   return photo
 }
 

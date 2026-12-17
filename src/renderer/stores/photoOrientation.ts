@@ -1,6 +1,7 @@
 import { photoIdentityUrl } from './photoRevision'
 import { useSyncExternalStore } from 'react'
-import type { ChatPhoto, PhotoOrientation } from '../../shared/photoTypes'
+import { photoCompanionIds, type ChatPhoto, type PhotoOrientation } from '../../shared/photoTypes'
+import { usePhotoConfiguration } from './photoConfiguration'
 import { usePhotoPpmState } from './photoPpm'
 
 // Shared by the feed, gallery and full view, so opening a loaded picture knows its shape.
@@ -32,5 +33,7 @@ export function loadedPhotoOrientation(image: HTMLImageElement): void {
 /** First photos of two use the wide ppm graph. Recorded images still use their own dimensions. */
 export function useExpectedPhotoOrientation(photo: ChatPhoto, _src: string | null): PhotoOrientation {
   const state = usePhotoPpmState()
-  return photo.with && (photo.pending || photo.held || photo.failed) && state === 'installed' ? 'wide' : 'portrait'
+  const config = usePhotoConfiguration()
+  return photoCompanionIds(photo).length && (photo.pending || photo.held || photo.failed) &&
+    (config?.engine === 'anima' || state === 'installed') ? 'wide' : 'portrait'
 }

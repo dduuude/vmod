@@ -1,3 +1,4 @@
+import { photoCompanionIds } from '../../shared/photoTypes'
 import { runStale } from '@vx/modkit/renderer'
 import { messagePhoto, postPhoto } from './photoRecords'
 import { photoInvoke } from './photoInvoke'
@@ -34,7 +35,8 @@ export async function settlePendingPhotos(): Promise<void> {
         tier: photo.tier,
         scene: photo.scene,
         ...(photo.file ? { file: photo.file } : {}),
-        ...(photo.with ? { with: photo.with } : {}),
+        ...(photoCompanionIds(photo).length ? { companions: [...photoCompanionIds(photo)] } : {}),
+        ...(photo.sceneShot ? { sceneShot: photo.sceneShot, outAt: photo.outAt } : {}),
         ...(found ? {} : { failed: true })
       })
       settled = true
@@ -60,7 +62,8 @@ export async function settlePendingPhotos(): Promise<void> {
         tier: photo.tier,
         scene: photo.scene,
         ...(photo.file ? { file: photo.file } : {}),
-        ...(photo.with ? { with: photo.with } : {}),
+        ...(photoCompanionIds(photo).length ? { companions: [...photoCompanionIds(photo)] } : {}),
+        ...(photo.sceneShot ? { sceneShot: photo.sceneShot } : {}),
         ...(found ? {} : { failed: true })
       })
       settled = true

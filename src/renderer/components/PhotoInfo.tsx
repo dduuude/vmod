@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX } from 'r
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
+  ConfirmModal,
   gestures,
   lift,
   panelUnderTab,
@@ -22,6 +23,7 @@ import { photoGenerationOn } from '../../shared/photoSwitches'
 import type {
   ChatPhoto,
   PhotoInfo,
+  PhotoLoraChange,
   PhotoOrientation,
   PhotoPrompts,
   PhotoRenderOptions
@@ -32,7 +34,7 @@ import '../vu_styles/PhotoInfo.css'
 interface PhotoInfoProps {
   playthroughId: string
   character: Character
-  friend?: Character
+  companions?: readonly Character[]
   photo: ChatPhoto & { file: string }
   onRedraw: (options: PhotoRenderOptions) => void
   redrawing?: boolean
@@ -115,7 +117,7 @@ export function PhotoRedrawFailure({ failed, reason }: { failed: boolean; reason
 function PhotoInfoModal({
   playthroughId,
   character,
-  friend,
+  companions,
   photo,
   onRedraw,
   theme,
@@ -126,7 +128,9 @@ function PhotoInfoModal({
 }): JSX.Element | null {
   const revision = useRevisedPhotoUrl(photoUrl(playthroughId, character.charId, photo.file))
   const [info, setInfo] = useState<PhotoInfo | null>(null)
-  const [recorded, setRecorded] = useState(false)
+  const [drawnEngine, setDrawnEngine] = useState<'anima' | 'sdxl' | null>(null)
+  const [engineNow, setEngineNow] = useState<'anima' | 'sdxl' | null>(null)
+  const [losing, setLosing] = useState<{ change: PhotoLoraChange; options: PhotoRenderOptions } | null>(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const photosOn = photoGenerationOn(usePhotoSwitches())
@@ -134,28 +138,54 @@ function PhotoInfoModal({
   const body = useRef<HTMLDivElement>(null)
   const refitFields = useRef(true)
 
-  const dead = busy || !info || !photosOn
+  const halves = info?.couple === 'ppm'
+  // Each half under the name of the person drawn there: the recorded order, or poster then friend.
+  const halfPeople = [character, ...(companions ?? [])]
+  const halfNames = (info?.people?.length === 2
+    ? info.people.map(charId => halfPeople.find(person => person.charId === charId)?.firstName)
+    : [character.firstName, companions?.[0]?.firstName]) as [string | undefined, string | undefined]
+  const shownCompanions = companions?.filter(person => !info?.people || info.people.includes(person.charId))
+  // A scene photo redraws only on the engine that drew it.
+  const locked = !!photo.sceneShot && !!engineNow && photo.sceneShot.engine !== engineNow
+  const dead = busy || !info || !photosOn || locked
+  const engineName = (engine: 'anima' | 'sdxl'): string => (engine === 'anima' ? 'Anima' : 'SDXL')
+  // A seed only repeats a picture on the engine that drew it.
+  const otherEngine = !!drawnEngine && !!engineNow && drawnEngine !== engineNow
+  const seeded = info?.seed !== undefined && !otherEngine
+  const send = (options: PhotoRenderOptions): void => {
+    onClose()
+    onRedraw(options)
+  }
   const redraw = (same: boolean, orientation?: PhotoOrientation): void => {
     if (dead || !info) return
     const prompts: PhotoPrompts = {
       positive: info.positive,
       negative: info.negative,
-      ...(friend ? { left: info.left ?? '', right: info.right ?? '' } : {})
+      ...(halves ? { left: info.left ?? '', right: info.right ?? '' } : {})
     }
-    onClose()
-    onRedraw({
-      seed: same ? info.seed : undefined,
-      prompts,
+    const options: PhotoRenderOptions = {
+      seed: same && !otherEngine ? info.seed : undefined,
+      ...(halves || info.engine || !companions?.length || info.people?.length === 1 ? { prompts } : {}),
       orientation: orientation ?? info.orientation,
-      ...(friend ? { couple: 'ppm' as const } : {})
-    })
+      ...(halves ? { couple: 'ppm' as const } : {}),
+      ...(info.engine ? { engine: info.engine } : {})
+    }
+    // Asks first when the redraw would lose the LoRA this picture was drawn with.
+    setBusy(true)
+    void photoInvoke('loraChange', [playthroughId, character, photo.file, companions ?? []])
+      .then((result) => {
+        if (result.ok && result.data) setLosing({ change: result.data, options })
+        else send(options)
+      })
+      .catch(() => send(options))
+      .finally(() => setBusy(false))
   }
   const turned: PhotoOrientation = info?.orientation === 'wide' ? 'portrait' : 'wide'
 
   /** Changes the canvas while retaining the prompts currently in the fields. */
   const switchOrientation = (): void => redraw(true, turned)
   const { host, overlayProps, primaryProps } = useModalShell(onClose, 'panel', () =>
-    redraw(info?.seed !== undefined)
+    redraw(seeded)
   )
   /** Fits loaded or rewrapped text, preserving a player's taller size while typing. */
   useLayoutEffect(() => {
@@ -197,17 +227,17 @@ function PhotoInfoModal({
     void photoInvoke('info', [
       playthroughId,
       character,
-      friend,
+      companions,
       photo.tier,
       photo.scene ?? '',
-      photo.file
+      photo.file, false, undefined, photo.sceneShot
     ])
       .then((result) => {
         if (!active) return
         if (result.ok) {
           refitFields.current = true
           setInfo(result.data)
-          setRecorded(result.data.recorded || Boolean(friend && result.data.seed !== undefined))
+          setDrawnEngine(result.data.engine ?? 'sdxl')
         } else setError('Could not read the photo prompt.')
       })
       .catch(() => {
@@ -216,6 +246,11 @@ function PhotoInfoModal({
       .finally(() => {
         if (active) setBusy(false)
       })
+    void photoInvoke('configuration', [false, false])
+      .then((result) => {
+        if (active && result.ok) setEngineNow(result.data.engine)
+      })
+      .catch(() => {})
     return () => {
       active = false
     }
@@ -231,12 +266,13 @@ function PhotoInfoModal({
       const result = await photoInvoke('info', [
         playthroughId,
         character,
-        friend,
+        companions,
         photo.tier,
         photo.scene ?? '',
         photo.file,
         true,
-        info?.orientation
+        info?.orientation,
+        photo.sceneShot
       ])
       if (result.ok) {
         refitFields.current = true
@@ -287,31 +323,39 @@ function PhotoInfoModal({
           {info ? (
             <>
               <p className="vu-photo-info-meta">
+                {drawnEngine && `Drawn with ${engineName(drawnEngine)} · `}
+                {!info.recorded && `${info.engine === 'anima' ? 'Anima' : 'SDXL'} prompt · `}
                 Seed: {info.seed ?? 'unknown'} · Tier: {info.tier} · LoRA:{' '}
                 {info.lora ? `${info.lora.name} @ ${info.lora.weight}` : 'none'}
-                {friend ? ` · With: ${friend.firstName}` : ''}
+                {shownCompanions?.length ? ` · With: ${shownCompanions.map(person => person.firstName).join(', ')}` : ''}
               </p>
+              {locked && photo.sceneShot && (
+                <p className="vu-photo-info-note">
+                  Drawn with {engineName(photo.sceneShot.engine)}. Switch to {engineName(photo.sceneShot.engine)} in Configure to redraw it.
+                </p>
+              )}
+              {!locked && otherEngine && drawnEngine && engineNow && info.seed !== undefined && (
+                <p className="vu-photo-info-note">
+                  Redraws use {engineName(engineNow)} now, so the same seed won’t give this {engineName(drawnEngine)} picture back.
+                </p>
+              )}
               {!info.recorded && (
                 <p className="vu-photo-info-note">
                   This prompt was rebuilt from the character’s current tags and settings.
                 </p>
               )}
-              {recorded && (
-                <motion.button
-                  type="button"
-                  className="vu-btn vu-btn--quiet vu-photo-info-rebuild"
-                  disabled={busy}
-                  {...gestures(busy, quietLift, quietPress)}
-                  onClick={() => {
-                    void rebuild()
-                  }}
-                >
-                  Rebuild
-                </motion.button>
-              )}
-              {field('positive', friend ? 'Scene' : 'Positive', true)}
-              {friend && field('left', character.firstName)}
-              {friend && field('right', friend.firstName)}
+              <motion.button
+                type="button"
+                className="vu-btn vu-btn--quiet vu-photo-info-rebuild"
+                disabled={busy}
+                {...gestures(busy, quietLift, quietPress)}
+                onClick={() => void rebuild()}
+              >
+                Rebuild
+              </motion.button>
+              {field('positive', halves ? 'Scene' : info.engine ? 'Prompt' : 'Positive', true)}
+              {halves && halfNames[0] && field('left', halfNames[0])}
+              {halves && halfNames[1] && field('right', halfNames[1])}
               {field('negative', 'Negative')}
             </>
           ) : (
@@ -355,20 +399,20 @@ function PhotoInfoModal({
               type="button"
               disabled={dead}
               className={
-                info?.seed === undefined
+                !seeded
                   ? 'vu-btn vu-btn--primary vu-btn--panel vu-paper'
                   : 'vu-btn vu-btn--quiet'
               }
               {...gestures(
                 dead,
-                info?.seed === undefined ? lift : quietLift,
-                info?.seed === undefined ? press : quietPress
+                !seeded ? lift : quietLift,
+                !seeded ? press : quietPress
               )}
               onClick={() => redraw(false)}
             >
               Redraw with new seed
             </motion.button>
-            {info?.seed !== undefined && (
+            {seeded && (
               <motion.button
                 type="button"
                 disabled={dead}
@@ -382,6 +426,31 @@ function PhotoInfoModal({
           </div>
         </div>
       </motion.section>
+      <AnimatePresence>
+        {losing && (
+          <ConfirmModal
+            key="photo-lora-change"
+            id="photo-lora-change"
+            theme={theme}
+            title={losing.change.missing ? 'Redraw without its LoRA?' : 'Redraw with another LoRA?'}
+            message={[
+              losing.change.unused
+                ? `${losing.change.drawn} isn’t in models/loras anymore, so the ${engineName(losing.change.engine)} redraw won’t use a LoRA.`
+                : losing.change.missing
+                ? `This picture was drawn with ${losing.change.drawn}, which isn’t in models/loras anymore. The ${engineName(losing.change.engine)} redraw won’t use a LoRA.`
+                : `This picture was drawn with ${losing.change.drawn}. An ${engineName(losing.change.engine)} redraw now uses ${losing.change.now ?? 'no LoRA'}.`,
+              'The redraw replaces the current picture.'
+            ]}
+            confirmText="Redraw"
+            onConfirm={() => {
+              const { change, options } = losing
+              setLosing(null)
+              send(change.missing ? { ...options, noLora: true } : options)
+            }}
+            onCancel={() => setLosing(null)}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>,
     host
   )

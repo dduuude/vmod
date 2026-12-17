@@ -1,3 +1,4 @@
+import { PhotoPlayerLookAction } from '../components/PhotoPlayerLook'
 import { cancelPhotoRedraws } from '../stores/photoRedraw'
 import { refreshPhotoPpm, startPhotoPpm } from '../stores/photoPpm'
 import { photoInvoke } from '../stores/photoInvoke'
@@ -29,13 +30,10 @@ import { postLikes, rollComments, strangerLikes } from '../stores/photoComments'
 import { holdPostPhoto, preparePostPhoto, startHeldPostPhoto } from '../stores/photoPost'
 import { settlePendingPhotos } from '../stores/photoRecovery'
 import { clearEarlyPhotos, sendPhoto, startDmPhoto } from '../stores/photoTurn'
-import {
-  feedFriendFor,
-  withFeedPicturesRequest,
-  fileGroupPhoto,
-  withGroupPhotoRequest
-} from '../stores/photoGroup'
-import { character, gameFacts, modOptionOn } from '@vx/modkit/renderer'
+import { feedCompanionsFor, withFeedPicturesRequest } from '../stores/photoGroup'
+import { requestScenePhoto, sceneFilings } from '../stores/photoScene'
+import { requestAftermathPhoto, resumeAftermathPhotos } from '../stores/photoAftermath'
+import { character, currentRun, gameFacts, modOptionOn, runStale, subscribeClock } from '@vx/modkit/renderer'
 import { postPhoto } from '../stores/photoRecords'
 import { registerTermFiles } from '@vx/modkit/shared'
 import { ownsPostComments, registerHooks } from '@vx/modkit/renderer'
@@ -43,18 +41,25 @@ import { BODY_EDITOR_FIELD, writeBody } from '../views/bodyFields'
 import { PhotoComments, PhotoPostPicture } from '../components/PhotoPostSpots'
 import { MessagePhotoAttachment, PhotoLightboxHost } from '../components/PhotoBubble'
 import { GalleryPanel, galleryShown, PostPhotoExtra } from '../views/ContactGallery'
-import { PhotoPpmControl } from '../components/PhotoPpmControl'
+import { PhotoConfigureButton } from '../components/PhotoConfigure'
+import { refreshPhotoConfiguration, startPhotoConfiguration } from '../stores/photoConfiguration'
 import { PHOTO_FEATURE_ID, bindPhotoOptionReader } from '../../shared/photoSwitches'
 
 bindPhotoOptionReader((option) => modOptionOn(PHOTO_FEATURE_ID, option))
 registerPhotoDraft(registerImagePromptDraft)
 startPhotoPpm()
+startPhotoConfiguration()
 
 /**
  * Photo Feature, plugged into the game through its hooks. Everything it adds to the game's own
  * files is here; the game only asks. The mods store skips it while it is off.
  */
+// A held aftermath is asked for again whenever the clock moves, as a held night's morning does,
+// whether Photo was on when the game was entered or switched on later.
+subscribeClock(resumeAftermathPhotos)
+
 registerHooks(PHOTO_FEATURE_ID, {
+  readerPictureAction: PhotoPlayerLookAction,
   // A picture opened at full size, over the phone.
   phoneOverlay: PhotoLightboxHost,
   // Her picture in a bubble of its own after a message's words.
@@ -65,8 +70,7 @@ registerHooks(PHOTO_FEATURE_ID, {
   contactTab: { id: 'gallery', label: 'Gallery', Panel: GalleryPanel, shown: galleryShown },
   // Her body, as a field in the character editor.
   editorField: BODY_EDITOR_FIELD,
-  // Under Two in one photo on the Mods screen, ComfyUI-ppm's state and its Install.
-  optionControls: { duo: PhotoPpmControl },
+  optionControls: { photos: PhotoConfigureButton },
   prompts: {
     dm: {
       lead: true,
@@ -117,13 +121,10 @@ registerHooks(PHOTO_FEATURE_ID, {
     }
   },
 
-  // Two of the scene's girls in a group photo, written by the scene's first call.
   requests: {
-    scene: (request, { cast }) => withGroupPhotoRequest(request, cast),
     // Which of the slot's posts carry a picture, decided by the game, not the model.
     'slot-intro': (request, { input }) => withFeedPicturesRequest(request, input)
   },
-  afterSceneReply: (ctx) => fileGroupPhoto(ctx),
 
   dmHistoryNote: (message) =>
     photoStub(
@@ -132,15 +133,10 @@ registerHooks(PHOTO_FEATURE_ID, {
       (charId) => character(charId)?.firstName
     ),
 
-  characterFromDraft: (draft, { baseAppearance }) =>
-    writeBody(
-      bodyOfDraft(
-        draft.body as DraftBody | undefined,
-        baseAppearance,
-        undefined,
-        bodyDraftGender(draft, baseAppearance)
-      )
-    ),
+  characterFromDraft: (draft, { baseAppearance }) => {
+    const gender = bodyDraftGender(draft, baseAppearance)
+    return writeBody(bodyOfDraft(draft.body as DraftBody | undefined, baseAppearance, undefined, gender), gender)
+  },
 
   // Her streamed decision starts drawing; the completed reply claims that same render.
   dmReplyLead: ({ charId, character, lead, signal }) =>
@@ -163,13 +159,24 @@ registerHooks(PHOTO_FEATURE_ID, {
     ),
 
   // The slot's held feed pictures, now that he is busy with something: they draw under the scene
-  // and the posts are waiting on the feed when he is free again.
-  playerActs: () => startHeldPostPhoto(),
+  // and the posts are waiting on the feed when he is free again. An aftermath held back by a late
+  // night is asked for once its slot has come.
+  playerActs: () => {
+    startHeldPostPhoto()
+    resumeAftermathPhotos()
+  },
 
   // Each slot asks again whether ComfyUI-ppm is there, so a ComfyUI started or given ppm mid-game
   // is noticed by the next slot's pictures. Main keeps the answer for a minute, so this is cheap.
-  slotSettled: () => {
-    void refreshPhotoPpm()
+  // The engine is read fresh first, so a ComfyUI that came up mid-game draws on the engine main expects.
+  slotSettled: (ctx) => {
+    const run = currentRun()
+    void Promise.allSettled([refreshPhotoPpm(), refreshPhotoConfiguration(false, true)]).then(() => {
+      if (runStale(run)) return
+      requestScenePhoto(ctx)
+      requestAftermathPhoto(ctx)
+      resumeAftermathPhotos()
+    })
   },
 
   // A picture whose render outlived the save that asked for it: found on disk, or given up on.
@@ -178,6 +185,7 @@ registerHooks(PHOTO_FEATURE_ID, {
     const pid = gameFacts().playthroughId
     if (pid) void photoInvoke('sweep', [pid])
     void refreshPhotoPpm()
+    void refreshPhotoConfiguration()
     clearEarlyPhotos()
     void settlePendingPhotos()
   },
@@ -186,18 +194,16 @@ registerHooks(PHOTO_FEATURE_ID, {
   // bubble is still waiting.
   switchedOn: ({ atBoot }) => {
     void refreshPhotoPpm()
+    void refreshPhotoConfiguration()
     if (!atBoot) void settlePendingPhotos()
   },
 
   fileFeedPost: async (filing, { nudge }) => {
-    const reply = filing.reply as { image?: string; groupWith?: unknown; comments?: unknown }
+    const reply = filing.reply as { image?: string; comments?: unknown }
+    const scene = sceneFilings.get(filing.reply)
     // Awaited: the picture's name has to be in the post the slot save is about to write down.
-    const shot = await preparePostPhoto(
-      filing.charId,
-      reply.image,
-      // A group photo's friend, set by the mod itself on the post it added, or the friend rolled
-      // for her picture as the opening was written.
-      typeof reply.groupWith === 'string' ? reply.groupWith : feedFriendFor(filing.charId)
+    const shot = scene?.prepared ?? await preparePostPhoto(
+      filing.charId, reply.image, feedCompanionsFor(filing.charId)
     )
     // Another mod drawing the replies has filed its own already.
     const comments = ownsPostComments(PHOTO_FEATURE_ID)
@@ -206,11 +212,12 @@ registerHooks(PHOTO_FEATURE_ID, {
     filing.post = {
       ...filing.post,
       likes: postLikes(filing.charId, shot?.shot.tier),
+      ...(scene ? { date: scene.date, time: scene.time } : {}),
       // Left off entirely where nobody answered, rather than an empty array in every post.
       ...(comments.length > 0 ? { comments } : {})
     }
     if (!shot) return
-    // A post she took a picture for is filed held, and comes out once the picture exists.
+    // The post waits for its picture to land, scene or slot.
     filing.post = holdPostPhoto(filing.charId, filing.post, shot, nudge)
     filing.featured = true
   },

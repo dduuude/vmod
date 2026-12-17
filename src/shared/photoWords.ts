@@ -112,7 +112,7 @@ export function focusesOnBackside(text: string): boolean {
  */
 const TURNED_AWAY = /(?<![a-z0-9])turn(?:s|ed|ing)? away(?! from (?!the camera|the viewer|the lens))(?![a-z0-9])/
 const FROM_THE_BACK =
-  /(?<![a-z0-9])from the back(?! (?:of|row|rows|seat|seats|door|entrance|corner|table|booth|bench))(?![a-z0-9])/
+  /(?<![a-z0-9])from the back(?! (?:of|row|rows|seat|seats|door|entrance|corner|table|booth|bench|porch|yard|garden|steps|deck|patio|lawn|gate|stairs))(?![a-z0-9])/
 
 /** Caption text here is already normalised to the shared pronouns. */
 export function isBackShot(text: string): boolean {
@@ -123,4 +123,34 @@ export function isBackShot(text: string): boolean {
 /** In a face-down pose the camera sees the back of the body even without a facing cue. */
 export function isRearView(text: string): boolean {
   return isBackShot(text) || saysAny(text, FACE_DOWN_CUES)
+}
+
+/**
+ * Everyday phrases that carry a word the gate and the body read as skin or intent: a teasing
+ * smile, nude lipstick, a sports bra, shoe laces, summa cum laude. They are taken out of a
+ * lowercased caption before anything decides how much of her is bare.
+ */
+const HARMLESS_PHRASES = [
+  /\bteas(?:e|ing)(?: little)? (?:smirk|smile|grin|look|glance|wink|laugh|expression|pout|tone)s?\b/g,
+  /\bteas(?:e|es|ed|ing) (?:each other|one another|(?:her|his|their) (?:friends?|roommates?|teammates?|sister|brother))\b/g,
+  /\bnude (?:lipstick|lip gloss|gloss|lips?|heels|pumps|flats|sandals|tones?|eyeshadow|makeup|polish|nails|manicure|palette|shades?|colou?rs?|beige|tights)\b/g,
+  /\bnaked (?:eye|cake)\b/g,
+  /\bnothing on (?:tv|the (?:tv|agenda|calendar|schedule|menu|board)|(?:her|his|my|their) (?:mind|plate|schedule|calendar|agenda))\b/g,
+  /\b(?:summa |magna )?cum laude\b/g,
+  /\b(?:sex ed|sex education|the opposite sex)\b/g,
+  /\bsports? bras?\b/g,
+  /\b(?:shoe ?)?laces\b|\blac(?:e|es|ed|ing) up\b/g,
+  /\b(?:baby|bridal|meteor|rain|light|april) showers?\b/g,
+  /\b(?:pool|beach|outdoor|by the) showers\b/g,
+  /\b(?:sits?|sitting|sat|lies?|lying|lays?|laying|spread(?:s|ing)? out)(?: down)? on (?:a |the |her |his |their )?towels?\b(?! around)/g,
+  /\b(?:holds?|holding|held|carr(?:y|ies|ying|ied)) (?:a |the |her |his |their )?towels?\b(?! around)/g,
+  /\bdr(?:y|ies|ying|ied) (?:off|(?:her|his|their) (?:hair|face|hands?)) with (?:a |the |her |his |their )?towels?\b/g,
+  /\b(?:beach|gym|hand|kitchen|paper|tea|dish) towels?\b/g,
+  /\btowel (?:around|over|draped over|slung over|on) (?:her|his|their) (?:neck|shoulders?)\b/g,
+  /\b(?:mid-thigh|thigh-length)\b/g
+]
+
+/** A lowercased caption with its everyday phrases taken out, for reading what is bare. */
+export function withoutHarmlessPhrases(text: string): string {
+  return HARMLESS_PHRASES.reduce((rest, phrase) => rest.replace(phrase, ' '), text)
 }

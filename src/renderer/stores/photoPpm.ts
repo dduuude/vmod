@@ -9,6 +9,10 @@ const usePpm = create<{ state: PhotoPpmState | null }>(() => ({ state: null }))
 let revision = 0
 let started = false
 
+export function currentPhotoPpmState(): PhotoPpmState | null {
+  return usePpm.getState().state
+}
+
 /** Reads the latest answer synchronously when deciding whether to ask for a photo of two. */
 export function usePhotoPpmState(): PhotoPpmState | null {
   return usePpm(state => state.state)

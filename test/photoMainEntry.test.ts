@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({ handle: vi.fn(),
   storeWebpPhoto: vi.fn(), importChatPhoto: vi.fn(), photoInfo: vi.fn(), dropPhoto: vi.fn(),
   reserveRedrawName: vi.fn(), replacePhoto: vi.fn(), sweepPhotos: vi.fn(), sweepAllPhotos: vi.fn(),
   photoPpmState: vi.fn(), soloPhotoOrientation: vi.fn(),
-  generatePhoto: vi.fn(), generateDuoPhoto: vi.fn(), validatePhotoOverrides: vi.fn() }))
+  generatePhoto: vi.fn(), generateDuoPhoto: vi.fn(), generateGroupPhoto: vi.fn(), validatePhotoOverrides: vi.fn(),
+  photoLoraChange: vi.fn(), drawPlayerPortrait: vi.fn(), playerPortraitSetup: vi.fn(),
+  playerPortraitLoraChange: vi.fn() }))
 vi.mock('electron', () => ({ protocol: { handle: mocks.handle }, net: { fetch: vi.fn() },
   app: { isPackaged: false, getAppPath: () => root, getPath: () => root },
   BrowserWindow: { getAllWindows: () => [] } }))
@@ -46,13 +48,17 @@ it('reaches every Photo handler through the real start/result dispatch with the 
     ['import-chat-photo', mocks.importChatPhoto, ['100', 'lia', bytes]],
     ['info', mocks.photoInfo, ['100', girl, friend, 'everyday', 'At the cafe', file, true]],
     ['drop', mocks.dropPhoto, ['100', 'lia', file]],
+    ['lora-change', mocks.photoLoraChange, ['100', girl, file]],
+    ['portrait-setup', mocks.playerPortraitSetup, []],
+    ['portrait-lora-change', mocks.playerPortraitLoraChange, ['100', { lora: 'lia' }]],
     ['generate', mocks.generatePhoto, ['100', girl, 'everyday', 'At the cafe', file, { seed: 42 }]],
     ['generate-duo', mocks.generateDuoPhoto, ['100', girl, friend, 'everyday', 'At the cafe', file, { seed: 42 }]]
   ] as const
   const invocations = new ModInvocations()
   invocations.replace(result.table, result.invokes)
-  // Sweeping, replacing a redraw and installing ppm are reached through their own paths.
-  const own = ['sweep', 'replace', 'install-ppm']
+  // These run outside the mocked photo service, or wrap it in a run with its own options, so they are reached through their own paths.
+  const own = ['sweep', 'replace', 'install-ppm', 'scene-photo', 'aftermath-photo', 'player-look', 'save-player-look',
+    'read-portrait', 'draw-portrait', 'store-portrait-webp', 'configuration', 'save-settings', 'generate-group']
   expect([...result.invokes.get('photo-feature')!.keys()].sort()).toEqual([...cases.map(c => c[0]), ...own].sort())
   for (const [name, service, args] of cases) {
     service.mockResolvedValueOnce(file)
@@ -61,7 +67,7 @@ it('reaches every Photo handler through the real start/result dispatch with the 
     const forwarded = service.mock.lastCall!
     const count = name === 'generate' ? 5 : name === 'generate-duo' ? 6 : args.length
     expect(forwarded.slice(0, count)).toEqual(args.slice(0, count))
-    if (name.startsWith('generate')) expect(forwarded.at(-1)).toEqual({ seed: 42 })
+    if (name.startsWith('generate')) expect(forwarded[count + 1]).toEqual({ seed: 42 })
   }
 })
 

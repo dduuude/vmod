@@ -6,42 +6,51 @@ import {
 } from '@vx/modkit/shared'
 
 /**
- * Who is in a group photo: two of the girls who shared the scene that just ended, one of whom
- * posts it. Two at most, because two is what the renderer holds apart.
+ * Picks a group of friends or partners, with the poster first in the returned list: the largest
+ * the cast allows up to `limit`, leaving out a group that shared a photo within the cooldown.
  */
-
-/** The girl who posts it, and the friend beside her. */
-export interface GroupPhotoPair {
-  poster: string
-  friend: string
-}
-
-/**
- * Two of the scene's people at random, the first the one who posts it: only friends or a couple,
- * as on the feed, since sharing a scene alone does not make two people pose together. Null where
- * the scene has no such pair.
- */
-export function groupPhotoPair(
+export function pickPhotoPeople(
   cast: readonly string[],
   relationships: NpcRelationshipMap | undefined,
+  limit: number,
   rand: () => number = Math.random,
-  pairedRecently: (a: string, b: string) => boolean = () => false
-): GroupPhotoPair | null {
+  postedRecently: (group: readonly string[]) => boolean = () => false
+): string[] | null {
   const people = [...new Set(cast)]
-  const pairs: GroupPhotoPair[] = []
-  for (let i = 0; i < people.length; i++) {
-    for (let j = i + 1; j < people.length; j++) {
-      const a = people[i]
-      const b = people[j]
-      if (!canSharePhoto(relationships, a, b)) continue
-      if (pairedRecently(a, b)) continue
-      pairs.push({ poster: a, friend: b }, { poster: b, friend: a })
+  const groups: string[][] = []
+  const eligible = (a: string, b: string): boolean => canSharePhoto(relationships, a, b)
+
+  function collect(group: string[], start: number): void {
+    if (group.length === limit) {
+      if (!postedRecently(group)) groups.push(group)
+      return
+    }
+    for (let index = start; index < people.length; index++) {
+      const person = people[index]
+      if (group.every(member => eligible(member, person))) collect([...group, person], index + 1)
     }
   }
-  return pairs.length ? pairs[Math.floor(rand() * pairs.length)] : null
+
+  for (; limit >= 2; limit--) {
+    collect([], 0)
+    if (!groups.length) continue
+    const index = Math.floor(rand() * groups.length * limit)
+    const group = groups[Math.floor(index / limit)]
+    const poster = index % limit
+    return [group[poster], ...group.filter((_, position) => position !== poster)]
+  }
+  return null
 }
 
-/** How many days two people wait after a picture together before they can share another. */
+/** Looks up the companions in their recorded order. */
+export function photoPeople<T>(ids: readonly string[], read: (id: string) => T | undefined | null): T[] {
+  return ids.flatMap(id => {
+    const person = read(id)
+    return person ? [person] : []
+  })
+}
+
+/** How many days the same people wait after a picture together before they can share another. */
 export const DUO_COOLDOWN_DAYS = 7
 
 /** Friends and current partners share the feed's existing duo roll. */

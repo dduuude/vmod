@@ -1,3 +1,4 @@
+import { photoCompanionIds } from '../../shared/photoTypes'
 import { photoInvoke } from './photoInvoke'
 import { useSyncExternalStore } from 'react'
 import type { Character } from '@vx/modkit/shared'
@@ -127,7 +128,7 @@ export function usePhotoRedrawOrientation(key: string): PhotoOrientation | undef
 interface RedrawTarget {
   playthroughId: string
   character: Character
-  friend?: Character
+  companions: readonly Character[]
   read: () => ChatPhoto | null
   live: () => boolean
   inSave: () => readonly string[]
@@ -135,7 +136,7 @@ interface RedrawTarget {
 
 /** Replaces a landed photo only after its new render arrives, keeping failures transient. */
 export async function redrawPhoto(
-  { playthroughId, character, friend, read, live, inSave }: RedrawTarget,
+  { playthroughId, character, companions, read, live, inSave }: RedrawTarget,
   options: PhotoRenderOptions
 ): Promise<void> {
   const photo = read()
@@ -147,7 +148,7 @@ export async function redrawPhoto(
     photo.pending ||
     photo.failed ||
     photo.held ||
-    (photo.with && !friend)
+    photoCompanionIds(photo).length !== companions.length
   ) {
     return
   }
@@ -178,7 +179,7 @@ export async function redrawPhoto(
       void photoInvoke('drop', [playthroughId, charId, temporary!])
     }, RENDER_PATIENCE_MS)
     const result = await renderPhoto(
-      playthroughId, character, photo.tier, photo.scene, temporary, friend, options
+      playthroughId, character, photo.tier, photo.scene, temporary, companions.length ? companions : undefined, options, photo.sceneShot
     )
     if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
     if (!wanted()) return

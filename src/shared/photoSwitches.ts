@@ -1,3 +1,4 @@
+import { ANIMA_GROUP_MAX, type PhotoEngine } from './photoSettings'
 import type { PhotoPpmState } from './photoTypes'
 import { PHOTO_FEATURE_ID } from './photoDefinition'
 export { PHOTO_FEATURE_ID, PHOTO_FEATURE_MOD } from './photoDefinition'
@@ -18,7 +19,7 @@ export interface PhotoSwitches {
   webp: boolean
   /** Her build, chest, hips, backside and hair are asked for, edited and drawn. */
   body: boolean
-  /** A photo of two girls, never more, on one's feed: her own post with a friend, or from a scene. Experimental. */
+  /** The group-photo switch for the engine currently drawing. */
   duo: boolean
 }
 
@@ -36,6 +37,12 @@ export const DEFAULT_PHOTO_SWITCHES: PhotoSwitches = {
 type OptionReader = (optionId: string) => boolean
 let readOption: OptionReader | null = null
 let snapshot = DEFAULT_PHOTO_SWITCHES
+let readGroupSetting: () => { engine: PhotoEngine; groupPhotos: boolean } = () => ({ engine: 'sdxl', groupPhotos: false })
+
+export function bindPhotoGroupReader(reader: typeof readGroupSetting): void {
+  readGroupSetting = reader
+}
+
 let readPpmState: () => PhotoPpmState | null = () => null
 
 /** Supplies this process's latest pack state without waiting at a gameplay gate. */
@@ -58,7 +65,7 @@ export function photoSwitches(): PhotoSwitches {
     explicit: option('explicit'),
     webp: option('webp'),
     body: option('body'),
-    duo: option('duo'),
+    duo: readGroupSetting().groupPhotos,
     loader: PHOTO_LOADERS.find(loader => option(loaderOptionId(loader.value)))?.value ?? 'bunny'
   }
   if ((Object.keys(next) as (keyof PhotoSwitches)[]).some(key => next[key] !== snapshot[key])) snapshot = next
@@ -94,9 +101,20 @@ export function explicitPhotosAllowed(
   return switches.explicit && !noNsfwImages
 }
 
-/** Whether new photos may show two people: generation, the option and a confirmed ppm pack. */
+/** Whether the active engine may draw new group photos. SDXL also needs its ppm pack. */
 export function duoPhotosOn(switches: PhotoSwitches = photoSwitches()): boolean {
-  return photoGenerationOn(switches) && switches.duo && readPpmState() === 'installed'
+  return photoGenerationOn(switches) && switches.duo &&
+    (readGroupSetting().engine === 'anima' || readPpmState() === 'installed')
+}
+
+/** Whether new group photos are drawn with Anima, whose prompt names each person by their look. */
+export function animaGroupsOn(): boolean {
+  return duoPhotosOn() && readGroupSetting().engine === 'anima'
+}
+
+/** Includes the poster; one means only solo photos may be requested. */
+export function photoGroupLimit(): number {
+  return duoPhotosOn() ? (readGroupSetting().engine === 'anima' ? ANIMA_GROUP_MAX : 2) : 1
 }
 
 /** The option that picks one loading animation. */

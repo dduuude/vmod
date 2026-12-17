@@ -6,13 +6,20 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { character } from './fixtures'
 
 let root = ''
-const mocks = vi.hoisted(() => ({ render: vi.fn(), send: vi.fn() }))
+const mocks = vi.hoisted(() => ({ render: vi.fn(), send: vi.fn(), complete: vi.fn() }))
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => root, getPath: () => root },
   BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: mocks.send } }] }
 }))
 vi.mock('@vx/modkit/main', async original => ({
-  ...await original<typeof import('@vx/modkit/main')>(), renderComfyImage: mocks.render
+  ...await original<typeof import('@vx/modkit/main')>(), renderComfyImage: mocks.render,
+  completeModStructured: mocks.complete
+}))
+vi.mock('../src/shared/photoScene', async original => ({
+  ...await original<typeof import('../src/shared/photoScene')>(), scenePhotoRequest: () => ({})
+}))
+vi.mock('../src/shared/photoAftermath', async original => ({
+  ...await original<typeof import('../src/shared/photoAftermath')>(), aftermathPhotoRequest: () => ({})
 }))
 const { photoInvocations } = await import('../src/main/photoIpc')
 const girl = character({ charId: 'photo-cancel-test' })
@@ -104,4 +111,20 @@ it('cancels a lead before it submits the graph to the kit', async () => {
   await failed
   expect(mocks.render).not.toHaveBeenCalled()
   expect(await exists()).toBe(false)
+})
+
+it.each(['scene-photo', 'aftermath-photo'])('keeps the %s answer out of the console, which the app log mirrors', async name => {
+  const marker = 'velvet-lantern-7341'
+  const answer = { ok: true, data: { photo: true, caption: marker, moment: marker } }
+  mocks.complete.mockResolvedValueOnce(answer)
+  const methods = ['log', 'info', 'warn', 'error', 'debug'] as const
+  const spies = methods.map(method => vi.spyOn(console, method).mockImplementation(() => {}))
+  try {
+    await expect(handlers[name](event, {})).resolves.toEqual(answer)
+    const written = spies.flatMap(spy => spy.mock.calls).map(args => args.map(arg =>
+      typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' '))
+    expect(written.filter(line => line.includes(marker))).toEqual([])
+  } finally {
+    for (const spy of spies) spy.mockRestore()
+  }
 })

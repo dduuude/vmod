@@ -45,10 +45,10 @@ async function recover(folder: string, file: string): Promise<void> {
   if (!bytes) return
   const plan = JSON.parse(bytes.toString()) as { schemaVersion: number; image: string; temporary: string; digest: string; sidecar: string; oldSidecar: string | null }
   if (!plan || plan.schemaVersion !== 1 ||
-      (!isPhotoFile(plan.image) && !(plan.image.endsWith('.webp') && isPhotoFile(pngPhotoOf(plan.image))))) {
+      (!(file === 'portrait.png' && /^(?:portrait)\.(?:png|webp)$/.test(plan.image)) && !isPhotoFile(plan.image) && !(plan.image.endsWith('.webp') && isPhotoFile(pngPhotoOf(plan.image))))) {
     throw appError('PHOTO_FILE_INVALID', 'The interrupted redraw is unreadable.')
   }
-  if (photoSidecarOf(plan.image) !== photoSidecarOf(file) || !isPhotoFile(plan.temporary) ||
+  if (photoSidecarOf(plan.image) !== photoSidecarOf(file) || !(isPhotoFile(plan.temporary) || (plan.temporary.endsWith('.webp') && isPhotoFile(pngPhotoOf(plan.temporary)))) ||
       photoSidecarOf(plan.temporary) === photoSidecarOf(file) || typeof plan.sidecar !== 'string' ||
       !/^[a-f0-9]{64}$/.test(plan.digest)) {
     throw appError('PHOTO_FILE_INVALID', 'The interrupted redraw is unreadable.')
@@ -71,10 +71,18 @@ async function recover(folder: string, file: string): Promise<void> {
 /** Saves a recovery plan, then the whole image, then its prompt, rolling back a refused write. */
 export async function replacePhotoFiles(pid: string, charId: string, file: string, temporary: string, signal?: AbortSignal): Promise<void> {
   const folder = getPhotosPath(pid, charId)
+  return replacePhotoPair(folder, file, temporary, () => findPhotoImage(pid, charId, temporary), signal)
+}
+
+/** Commits a finished pair from the caller's checked folder. */
+export async function replacePhotoPair(
+  folder: string, file: string, temporary: string, findSource: () => Promise<string | undefined | null>,
+  signal?: AbortSignal
+): Promise<void> {
   const journal = journalPath(folder, file)
   await serial(journal, async () => {
     await recover(folder, file)
-    const source = await findPhotoImage(pid, charId, temporary)
+    const source = await findSource()
     const sidecarPath = join(folder, photoSidecarOf(temporary))
     if (!source || !await readPhotoSidecar(sidecarPath)) {
       throw appError('PHOTO_MISSING', 'The redraw did not finish writing its picture and prompt.')

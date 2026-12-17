@@ -33,7 +33,7 @@ beforeEach(() => {
 })
 afterEach(restoreApi)
 
-it.each(['photos', 'explicit', 'webp', 'body', 'duo'] as const)('reads renderer %s live from the kit', option => {
+it.each(['photos', 'explicit', 'webp', 'body'] as const)('reads renderer %s live from the kit', option => {
   for (const value of [false, true]) {
     useModsStore.setState({ switches: withOption(state(), ID, option, value) })
     expect(photoSwitches()[option]).toBe(value)

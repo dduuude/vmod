@@ -2,8 +2,11 @@ import { useEffect, useId, useState, type CSSProperties, type JSX } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { hashString, shownComments } from '@vx/modkit/shared'
 import { type PostCommentsProps, type PostPictureProps, noteIn } from '@vx/modkit/renderer'
+import { SCENE_READER_KEY, sceneReaderHandle } from '../../shared/photoScene'
+import { photoCompanionIds } from '../../shared/photoTypes'
+import { usePhotoCompanionInfo } from '../stores/photoPeople'
 import { photoFriendHandle } from '../../shared/photoDuo'
-import { useFeed, useGameFacts, useNpcRelationships, useCharacterInfo, useClock } from '@vx/modkit/renderer'
+import { character, useFeed, useGameFacts, useNpcRelationships, useClock } from '@vx/modkit/renderer'
 import { postPhoto } from '../stores/photoRecords'
 import { usePhotosVisible } from '../stores/photoSwitchHooks'
 import { photoRedrawKey, usePhotoRedraw } from '../stores/photoRedraw'
@@ -22,17 +25,24 @@ export function PhotoPostPicture({ charId, postId }: PostPictureProps): JSX.Elem
   const playthroughId = useGameFacts().playthroughId
   const redraw = usePhotoRedraw(photoRedrawKey(playthroughId, charId, photo?.file))
   const relationships = useNpcRelationships()
-  const friend = useCharacterInfo(photo?.with ?? '')
-  const handle = photoFriendHandle(relationships ?? {}, charId, photo?.with,
-    photo?.with && friend ? { [photo.with]: friend } : {})
+  const companions = usePhotoCompanionInfo(photo)
+  const tags = photoCompanionIds(photo).flatMap((id, index) => {
+    const info = companions[index]
+    const reader = id === SCENE_READER_KEY ? photo?.sceneShot?.reader : undefined
+    const handle = reader ? sceneReaderHandle(reader.name) : photo?.sceneShot
+      ? info?.handle || character(id)?.firstName.toLowerCase()
+      : photoFriendHandle(relationships, charId, id, info ? { [id]: info } : {})
+    return handle ? [{ id, label: `@${handle}` }] : []
+  })
+  const tagLabels = tags.map(tag => tag.label).join(' ')
   const visible = usePhotosVisible()
   const [tagShown, setTagShown] = useState(false)
   const tagId = useId()
   useEffect(() => {
     setTagShown(false)
-  }, [charId, postId, photo?.with, photo?.file, photo?.pending, photo?.failed, handle, visible])
+  }, [charId, postId, photo?.file, photo?.pending, photo?.failed, tagLabels, visible])
   if (!photo || !visible) return null
-  const taggable = Boolean(handle && photo.file && !photo.pending && !photo.failed && redraw !== 'drawing')
+  const taggable = Boolean(tags.length && photo.file && !photo.pending && !photo.failed && redraw !== 'drawing')
   const showing = taggable && tagShown
   return (
     <div
@@ -80,14 +90,14 @@ export function PhotoPostPicture({ charId, postId }: PostPictureProps): JSX.Elem
               {showing && (
                 <motion.span
                   id={tagId}
-                  className="vu-bb-photo-tag"
+                  className="vu-bb-photo-tag-row"
                   role="status"
                   variants={noteIn}
                   initial="hidden"
                   animate="shown"
                   exit="gone"
                 >
-                  @{handle}
+                  {tags.map(tag => <span key={tag.id} className="vu-bb-photo-tag">{tag.label}</span>)}
                 </motion.span>
               )}
             </AnimatePresence>

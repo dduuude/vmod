@@ -4,15 +4,24 @@ import { registerPhotoDraft } from '../shared/photoDraft'
 import { BrowserWindow } from 'electron'
 import {
   installComfyNodePack,
+  completeModStructured,
   type InvokeContext,
   type InvokeHandler
 } from '@vx/modkit/main'
+import { scenePhotoRequest, type ScenePhotoCall, type ScenePhotoShot } from '../shared/photoScene'
+import { aftermathPhotoRequest, type AftermathPhotoCall } from '../shared/photoAftermath'
 import type { PhotoOrientation, PhotoRenderOptions } from '../shared/photoTypes'
+import type { PlayerPortraitDraw } from '../shared/photoPlayerLook'
+import { keepPlayerPortraitWebp, readPlayerLook, readPlayerPortrait, savePlayerLook } from './photoPlayerPortrait'
 import { PHOTO_FEATURE_ID } from '../shared/photoSwitches'
+import { photoConfiguration, savePhotoSettings } from './photoSettings'
 import { PPM_PACK } from './photoNodePack'
 import { appError, type Character } from '@vx/modkit/shared'
 import {
   carryPhotos,
+  drawPlayerPortrait,
+  playerPortraitLoraChange,
+  playerPortraitSetup,
   reserveRedrawName,
   replacePhoto,
   sweepPhotos,
@@ -21,8 +30,10 @@ import {
   photoPpmState,
   dropPhoto,
   generateDuoPhoto,
-  generatePhoto,
+  generateGroupPhoto,
+  photoLoraChange,
   importChatPhoto,
+  generatePhoto,
   soloPhotoOrientation,
   photoLanded,
   readPhotoBytes,
@@ -111,6 +122,19 @@ export function photoInvocations(): Record<string, InvokeHandler> {
   }
   registerPhotoBackup()
   sweepAllPhotos()
+  handle('scene-photo', (event, call: ScenePhotoCall) =>
+    completeModStructured(scenePhotoRequest(call), event.signal))
+  handle('aftermath-photo', (event, call: AftermathPhotoCall) =>
+    completeModStructured(aftermathPhotoRequest(call), event.signal))
+  handle('player-look', (_event, pid: string) => readPlayerLook(pid))
+  handle('save-player-look', (_event, pid: string, look: unknown) => savePlayerLook(pid, look))
+  handle('read-portrait', (_event, pid: string) => readPlayerPortrait(pid))
+  handle('portrait-setup', playerPortraitSetup)
+  handle('portrait-lora-change', (_event, pid: string, draw: PlayerPortraitDraw) => playerPortraitLoraChange(pid, draw))
+  handle('draw-portrait', (event, pid: string, draw: PlayerPortraitDraw) =>
+    runPhoto(event, pid, '_player', 'portrait.png', options => drawPlayerPortrait(pid, draw, options)))
+  handle('store-portrait-webp', (event, pid: string, revision: string, bytes: unknown) =>
+    keepPlayerPortraitWebp(pid, revision, bytes, event.signal))
   handle('sweep', (_event, pid: string) => { void sweepPhotos(pid).catch(error => console.warn('[photo] sweep skipped:', error)) })
   handle('reserve-redraw', (_event, pid: string, character: Character, saved: readonly string[]) => reserveRedrawName(pid, character, saved))
   handle('replace', (event, pid: string, charId: string, file: string, temporary: string) =>
@@ -150,10 +174,6 @@ export function photoInvocations(): Record<string, InvokeHandler> {
       storeWebpPhoto(playthroughId, charId, file, bytes)
   )
 
-  handle('import-chat-photo', (_event, playthroughId: string, charId: string, bytes: Uint8Array) =>
-    importChatPhoto(playthroughId, charId, bytes)
-  )
-
   // Reads the recorded request, or rebuilds it from today's tags and settings.
   handle(
     'info',
@@ -161,14 +181,30 @@ export function photoInvocations(): Record<string, InvokeHandler> {
       _event,
       playthroughId: string,
       character: Character,
-      friend: Character | undefined,
+      friend: readonly Character[] | Character | undefined,
       tier: string,
       scene: string,
       file: string,
       rebuild: boolean = false,
-      orientation?: PhotoOrientation
-    ) => photoInfo(playthroughId, character, friend, tier, scene, file, rebuild, orientation)
+      orientation?: PhotoOrientation,
+      sceneShot?: ScenePhotoShot
+    ) => photoInfo(playthroughId, character, friend, tier, scene, file, rebuild, orientation, sceneShot)
   )
+
+  handle('import-chat-photo', (_event, playthroughId: string, charId: string, bytes: Uint8Array) =>
+    importChatPhoto(playthroughId, charId, bytes)
+  )
+
+  // Read before a redraw replaces a picture, so the player can keep one whose LoRA it would lose.
+  handle('lora-change', (_event, playthroughId: string, character: Character, file: string, companions?: Character[]) =>
+    photoLoraChange(playthroughId, character, file, companions))
+
+  handle('configuration', (_event, includeSdxl: boolean, refresh: boolean) =>
+    photoConfiguration(includeSdxl === true, refresh === true))
+  handle('save-settings', async (_event, settings: unknown) => {
+    await savePhotoSettings(settings)
+    return photoConfiguration(true)
+  })
 
   // The effective ppm state also tells waiting frames whether a first duo can be wide.
   handle('ppm-state', photoPpmState)
@@ -209,11 +245,12 @@ export function photoInvocations(): Record<string, InvokeHandler> {
       tier: string,
       photoPrompt: string,
       file: string,
-      overrides: PhotoRenderOptions = {}
+      overrides: PhotoRenderOptions = {},
+      sceneShot?: ScenePhotoShot
     ) => {
       validatePhotoOverrides(overrides, false)
       return runPhoto(event, playthroughId, character.charId, file, (options) =>
-        generatePhoto(playthroughId, character, tier, photoPrompt, file, options, overrides)
+        generatePhoto(playthroughId, character, tier, photoPrompt, file, options, overrides, undefined, sceneShot)
       )
     }
   )
@@ -246,5 +283,11 @@ export function photoInvocations(): Record<string, InvokeHandler> {
       )
     }
   )
+  handle('generate-group', (event, pid: string, character: Character, companions: readonly Character[],
+    tier: string, scene: string, file: string, overrides: PhotoRenderOptions = {}, sceneShot?: ScenePhotoShot) => {
+    validatePhotoOverrides(overrides, true)
+    return runPhoto(event, pid, character.charId, file, options =>
+      generateGroupPhoto(pid, character, companions, tier, scene, file, options, overrides, sceneShot))
+  })
   return handlers
 }

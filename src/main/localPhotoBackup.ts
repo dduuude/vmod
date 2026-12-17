@@ -9,8 +9,10 @@ import { appError, BACKUP_ZIP_LIMITS, SAFE_CHAR_ID, SAFE_NUMERIC_ID } from '@vx/
 import { isPhotoSidecar } from '../shared/photoFiles'
 import {
   copyPhotoFile, forgetPhotoMoves, getPhotoPath, getPhotosRoot, isPhotoImage, legacyPhotosRoot, movePhotoFiles,
-  photoCharacters, photoFileRendering, photoNames, readPhotoSidecar
+  playerFolder, playerFolderExists, photoCharacters, photoFileRendering, photoNames, readPhotoSidecar
 } from './photoFiles'
+import { PLAYER_PORTRAIT_FILES, type PlayerPortraitFile } from '../shared/photoPlayerLook'
+import { copyPlayerPhotoFile, copyPlayerPhotoFolder } from './photoPlayerPortrait'
 import { PHOTO_FEATURE_ID } from '../shared/photoSwitches'
 
 /** Photo's required share of a backup, including its older companion archives. */
@@ -20,12 +22,23 @@ export function localPhotosBackupPath(backup: string): string {
   return backup.replace(/(\.zip)?$/i, '.photos.zip')
 }
 
-/** Recognizes only a Photo image or sidecar under its playthrough and character. */
-function entryOf(rel: string): { pid: string; charId: string; file: string } | null {
-  const [pid, charId, file, ...rest] = rel.replaceAll('\\', '/').split('/')
-  if (rest.length || !SAFE_NUMERIC_ID.test(pid ?? '') || !SAFE_CHAR_ID.test(charId ?? '') ||
-      !(isPhotoImage(file ?? '') || isPhotoSidecar(file ?? ''))) return null
-  return { pid, charId, file }
+/** Recognizes only Photo's character files and the fixed files of the reader. */
+function entryOf(rel: string) {
+  const [pid, folder, file, ...rest] = rel.replaceAll('\\', '/').split('/')
+  if (rest.length || !SAFE_NUMERIC_ID.test(pid ?? '')) return null
+  if (folder === '_player' && PLAYER_PORTRAIT_FILES.includes(file as PlayerPortraitFile)) {
+    return { pid, folder, file: file as PlayerPortraitFile, player: true as const }
+  }
+  if (!SAFE_CHAR_ID.test(folder ?? '') || !(isPhotoImage(file ?? '') || isPhotoSidecar(file ?? ''))) return null
+  return { pid, folder, file, player: false as const }
+}
+
+/** Checks the file by its recognized type before keeping a backup copy. */
+async function copyEntry(entry: NonNullable<ReturnType<typeof entryOf>>, source: string, dest: string): Promise<boolean> {
+  if (entry.player) return copyPlayerPhotoFile(source, dest, entry.file)
+  if (isPhotoSidecar(entry.file) && !(await readPhotoSidecar(source))) return false
+  await copyPhotoFile(source, dest)
+  return true
 }
 
 /** Lists extracted regular files without following links. */
@@ -55,8 +68,7 @@ async function legacyFiles(legacy: BackupPartLegacy, stage: string): Promise<str
   for (const rel of files) {
     const entry = entryOf(rel)
     if (!entry) continue
-    if (isPhotoSidecar(entry.file) && !(await readPhotoSidecar(join(extracted, rel)))) continue
-    await copyPhotoFile(join(extracted, rel), join(stage, rel))
+    await copyEntry(entry, join(extracted, rel), join(stage, rel))
   }
   await rm(extracted, { recursive: true, force: true })
   return filesUnder(stage)
@@ -67,6 +79,8 @@ export const photoBackupPart: BackupPart = {
     const files: string[] = []
     for (const pid of playthroughIds) {
       await movePhotoFiles(pid)
+      const readerFiles = await copyPlayerPhotoFolder(playerFolder(pid), join(scratch, pid, '_player'), false)
+      files.push(...readerFiles.map(file => `${pid}/_player/${file}`))
       const copied = new Set<string>()
       for (const root of [getPhotosRoot(pid), legacyPhotosRoot(pid)]) {
         for (const charId of await photoCharacters(root)) {
@@ -103,9 +117,7 @@ export const photoBackupPart: BackupPart = {
           const entry = entryOf(rel)
           if (!entry) throw appError('PHOTO_BACKUP_INVALID', 'The photo backup has an invalid filename.')
           const source = join(files.dir, rel)
-          if (isPhotoSidecar(entry.file) && !(await readPhotoSidecar(source))) continue
-          await copyPhotoFile(source, join(stage, entry.pid, entry.charId, entry.file))
-          names.push(rel)
+          if (await copyEntry(entry, source, join(stage, entry.pid, entry.folder, entry.file))) names.push(rel)
         }
       }
       return {
@@ -114,12 +126,17 @@ export const photoBackupPart: BackupPart = {
             for (const rel of names) {
               const entry = entryOf(rel)!
               let dest: string
-              try { dest = getPhotoPath(entry.pid, entry.charId, entry.file) }
-              catch (error) {
+              try {
+                if (entry.player) {
+                  const folder = playerFolder(entry.pid)
+                  await playerFolderExists(folder)
+                  dest = join(folder, entry.file)
+                } else dest = getPhotoPath(entry.pid, entry.folder, entry.file)
+              } catch (error) {
                 if ((error as { code?: string }).code === 'MOD_DATA_NO_PLAYTHROUGH') continue
                 throw error
               }
-              await copyPhotoFile(join(stage, rel), dest)
+              await copyEntry(entry, join(stage, entry.pid, entry.folder, entry.file), dest)
             }
           } finally {
             await rm(stage, { recursive: true, force: true })

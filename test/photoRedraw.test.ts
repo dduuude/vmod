@@ -250,6 +250,11 @@ describe('a duo photo’s recorded method', () => {
     }
   })
 
+  it('accepts a photo of two redrawn with prompts but no halves, for a friend drawn alone', () => {
+    expect(() => validatePhotoOverrides({ prompts: { positive: 'scene', negative: '' } }, true)).not.toThrow()
+    expect(() => validatePhotoOverrides({ prompts: { positive: 'scene', negative: '', left: 1 } }, true)).toThrow()
+  })
+
   it('rebuilds old halves for ppm while keeping the recorded scene, negative and seed', async () => {
     await writeFile(image('sarah_bunnyboard_001.json'), JSON.stringify(saved))
     const friend = character({ charId: 'b', gender: 'male', baseAppearance: ['1boy', 'black_hair'] })

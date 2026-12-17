@@ -37,12 +37,6 @@ export const PHOTO_FEATURE_MOD = {
       default: false
     },
     {
-      id: 'duo',
-      label: 'Two in one photo (experimental)',
-      hint: 'A character’s feed post can show them with a friend or partner. A scene with two or more characters can bring a photo of two of them. Needs the ComfyUI-ppm node pack, installed here. Without it, every photo shows one person. Still being tuned: now and then a face, an outfit or a colour comes out wrong.',
-      default: false
-    },
-    {
       id: 'webp',
       label: 'Save photos as WebP',
       hint: 'New photos are saved as WebP, with no visible quality loss while taking much less space than PNG. Off, they are saved as PNG. Photos already saved stay as they are.',

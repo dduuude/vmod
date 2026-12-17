@@ -1,0 +1,39 @@
+.vu-photo-configure {
+  width: min(840px, 100% - 60px);
+}
+
+.vu-photo-configure-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Inputs sit at the foot of their field, so a row lines up whichever fields carry a hint. */
+.vu-photo-configure-fields .vu-input {
+  min-width: 0;
+  width: 100%;
+  margin-top: auto;
+  text-overflow: ellipsis;
+}
+
+/* A hint is one line, cut short rather than wrapped. */
+.vu-photo-configure-fields .vu-field-hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vu-photo-configure-group {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.vu-photo-configure-reset {
+  justify-self: start;
+}

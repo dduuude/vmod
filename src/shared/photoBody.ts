@@ -8,7 +8,8 @@ import {
   SPREAD_CHEEKS_CUES,
   isBackShot,
   says,
-  saysAny
+  saysAny,
+  withoutHarmlessPhrases
 } from './photoWords'
 
 /**
@@ -259,7 +260,7 @@ function withoutNothingBelow(text: string): string {
  * picture allowed to be undressed and described as undressed has nothing on it to detect.
  */
 function coverageIn(caption: string, bare: boolean): Record<Region, Coverage> {
-  const text = photoRuleText(caption)
+  const text = withoutHarmlessPhrases(photoRuleText(caption))
 
   const coverage = Object.fromEntries(REGIONS.map((field) => [field, 'exposed'])) as Record<
     Region,
@@ -339,7 +340,7 @@ export function partialExposureIn(
   outfit: readonly string[] = []
 ): PartialPhotoExposure | undefined {
   if (describesNothingOn(caption)) return undefined
-  const text = photoRuleText(caption)
+  const text = withoutHarmlessPhrases(photoRuleText(caption))
   const upper =
     reveals.some((tag) => ['breasts_out', 'shirt_lift', 'bra_lift', 'bra_pull'].includes(tag)) ||
     (reveals.includes('clothes_pull') && pullsHerTop(text)) ||
@@ -473,7 +474,7 @@ const BARE_TAGS: Partial<Record<Region, string>> = {
 
 /** Whether the caption has nothing left on her at all, rather than something moved aside. */
 export function describesNothingOn(caption: string): boolean {
-  return saysAny(withoutNothingBelow(photoRuleText(caption)), [
+  return saysAny(withoutNothingBelow(withoutHarmlessPhrases(photoRuleText(caption))), [
     'naked',
     'nude',
     'no clothes',

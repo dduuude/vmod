@@ -69,9 +69,9 @@ describe('covers on male photos', () => {
   )
 })
 
-const { BODY_EDITOR_FIELD } = await import('../src/renderer/views/bodyFields')
+const { BODY_EDITOR_FIELD, writeBody } = await import('../src/renderer/views/bodyFields')
 const { useSetupStore } = await import('../src/renderer/stores/setupStore')
-const { feedFriendFor, withFeedPicturesRequest, withGroupPhotoRequest } = await import('../src/renderer/stores/photoGroup')
+const { feedCompanionsFor, withFeedPicturesRequest } = await import('../src/renderer/stores/photoGroup')
 const { postPhoto } = await import('../src/renderer/stores/photoRecords')
 const { preparePostPhoto } = await import('../src/renderer/stores/photoPost')
 const { photoCalls } = await import('./fixtures/photoCalls')
@@ -145,39 +145,30 @@ describe('male editor and feed integration', () => {
     const block = (asked as { user: string }).user.split('FEED PICTURES')[1] ?? ''
     expect(block).toContain('- adam:')
     expect(block).toContain('- bea:')
-    expect(feedFriendFor('male')).toBe('female')
-    expect(feedFriendFor('female')).toBeUndefined()
+    expect(feedCompanionsFor('male')).toEqual(['female'])
+    expect(feedCompanionsFor('female')).toEqual([])
   })
 
   it('makes both pictures alone without a friend there, inside the cooldown, or with duos off', () => {
     friends()
     withFeedPicturesRequest(request, opening(false))
-    expect(feedFriendFor('male')).toBeUndefined()
+    expect(feedCompanionsFor('male')).toEqual([])
 
     friends(8)
     withFeedPicturesRequest(request, opening(true))
-    expect(feedFriendFor('male')).toBeUndefined()
+    expect(feedCompanionsFor('male')).toEqual([])
 
     friends(2)
     withFeedPicturesRequest(request, opening(true))
-    expect(feedFriendFor('male')).toBe('female')
+    expect(feedCompanionsFor('male')).toEqual(['female'])
 
     friends()
     setRendererPhotoSwitches({ ...DEFAULT_PHOTO_SWITCHES, on: true, duo: false })
     const asked = withFeedPicturesRequest(request, opening(true))
-    expect(feedFriendFor('male')).toBeUndefined()
+    expect(feedCompanionsFor('male')).toEqual([])
     const block = (asked as { user: string }).user.split('FEED PICTURES')[1] ?? ''
     expect(block).toContain('- adam:')
     expect(block).toContain('- bea:')
-  })
-
-  it('asks the scene for a picture of one of them alone when the pair shared one lately', () => {
-    friends(8)
-    const { male, female } = useGameStore.getState().characters
-    const asked = withGroupPhotoRequest(request, [male, female]) as { user: string; schema: { schema: { required?: string[] } } }
-    expect(asked.schema.schema.required).toContain('groupPost')
-    expect(asked.user).not.toContain('and Bea')
-    expect(asked.user).not.toContain('and Adam')
   })
 
   it('files a shirtless male feed photo under No NSFW, and refuses a shirtless mixed pair', async () => {
@@ -188,20 +179,26 @@ describe('male editor and feed integration', () => {
     const mixed = await preparePostPhoto(
       'male',
       'Him and his friend shirtless in their shorts',
-      'female'
+      ['female']
     )
     const explicit = await preparePostPhoto('male', 'naked in his room')
 
     const hands = await preparePostPhoto(
       'male',
       'Him and his friend in their everyday clothes, his hand waving while his friend smiles',
-      'female'
+      ['female']
     )
 
-    expect(hands?.with).toBe('female')
+    expect(hands?.companions).toEqual(['female'])
     expect(male?.shot.tier).toBe('everyday')
     expect(mixed).toBeNull()
     expect(explicit).toBeNull()
     expect(reserveName).toHaveBeenCalledTimes(2)
   })
+})
+
+it('keeps a drafted guy\'s size when his body is written', () => {
+  // "toned" is in both pools, so nothing in the body itself says he is a guy.
+  const drafted = { build: 'toned', penis: 'large_penis' }
+  expect(JSON.stringify(writeBody(drafted, 'male').ex)).toContain('large_penis')
 })

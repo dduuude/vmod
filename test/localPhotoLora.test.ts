@@ -28,6 +28,7 @@ vi.mock('@vx/modkit/main', async original => {
   }
 })
 const { generateDuoPhoto, generatePhoto } = await import('../src/main/services/localPhotoService')
+const { withHalfLoras } = await import('../src/main/photoWorkflows')
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 const file = 'sarah_chat_001.png'
 const folder = () => join(root, 'data', 'saves', '100', 'mod-data', 'photo-feature', 'char-1')
@@ -68,17 +69,19 @@ it.each([undefined, { name: 'her.safetensors', weight: 0.65 }])(
   }
 )
 
-it('sends the duo scene and both people to the kit without a character LoRA node', async () => {
+it('draws each half of a photo of two with its own person\'s LoRA', async () => {
   const lora = { name: 'her.safetensors', weight: 0.65 }
   const prompts = { positive: 'At the cafe', negative: 'bad hands', left: 'Sarah', right: 'Her friend' }
-  await generateDuoPhoto('100', character({ lora }), character({ charId: 'friend-1', lora }),
+  await generateDuoPhoto('100', character({ lora }), character({ charId: 'friend-1' }),
     'everyday', 'sitting on the grass', file, {}, { seed: 43, prompts, couple: 'ppm' })
   const request = mocks.render.mock.calls[0][1]
   // A new photo of two starts wide, its face pass told each face's prompt from left to right.
   const wide = JSON.parse(await readFile(resolve('assets/photo/characterPhotoDuoWide.json'), 'utf8'))
   expect(request.workflow['58'].inputs.wildcard).toMatch(/^\[ASC\].*\[SEP\]/)
   wide['58'].inputs.wildcard = request.workflow['58'].inputs.wildcard
-  expect(request.workflow).toEqual(wide)
+  const [left] = JSON.parse(await readFile(join(folder(), 'sarah_chat_001.json'), 'utf8')).people
+  const halves = left === 'friend-1' ? [null, lora] : [lora, null]
+  expect(request.workflow).toEqual(withHalfLoras(wide, halves))
   expect(request).not.toHaveProperty('lora')
   expect(request.nodes).not.toHaveProperty('characterLora')
   expect(request.prompts).toEqual({ positive: prompts.positive, negative: prompts.negative })
@@ -87,8 +90,18 @@ it('sends the duo scene and both people to the kit without a character LoRA node
     expect(request.workflow).toHaveProperty(id)
   }
   expect(JSON.parse(await readFile(join(folder(), 'sarah_chat_001.json'), 'utf8'))).toMatchObject({
-    seed: 43, ...prompts, couple: 'ppm', orientation: 'wide'
+    seed: 43, ...prompts, couple: 'ppm', orientation: 'wide', halfLoras: halves
   })
+})
+
+it('draws a photo of two whose people have no LoRA on the plain graph', async () => {
+  await generateDuoPhoto('100', character(), character({ charId: 'friend-1' }),
+    'everyday', 'sitting on the grass', file, {}, { seed: 43, couple: 'ppm',
+      prompts: { positive: 'At the cafe', negative: 'bad hands', left: 'Sarah', right: 'Her friend' } })
+  const request = mocks.render.mock.calls[0][1]
+  const wide = JSON.parse(await readFile(resolve('assets/photo/characterPhotoDuoWide.json'), 'utf8'))
+  wide['58'].inputs.wildcard = request.workflow['58'].inputs.wildcard
+  expect(request.workflow).toEqual(wide)
 })
 
 it.each(['solo', 'duo'] as const)('writes nothing for a cancelled %s render returning late', async kind => {
@@ -120,4 +133,18 @@ it('retires an older WebP twin after the replacement PNG lands', async () => {
   await writeFile(join(folder(), 'sarah_chat_001.webp'), PNG)
   await generatePhoto('100', character(), 'everyday', 'At the cafe', file)
   expect((await readdir(folder())).sort()).toEqual(['sarah_chat_001.json', file])
+})
+
+it.each([false, true])('draws an Anima photo with its style LoRA only when it is asked for (no LoRA: %s)', async noLora => {
+  const { DEFAULT_PHOTO_SETTINGS } = await import('../src/shared/photoSettings')
+  const anima = { ...DEFAULT_PHOTO_SETTINGS.anima, diffusionModel: 'anima.safetensors', textEncoder: 'qwen.safetensors',
+    vae: 'anima_vae.safetensors', lora: 'style.safetensors' }
+  const config = { engine: 'anima' as const, settings: { ...DEFAULT_PHOTO_SETTINGS, engine: 'anima' as const, anima } }
+  const prompts = { positive: 'On the grass', negative: 'bad hands' }
+  await generatePhoto('100', character(), 'everyday', 'sitting on the grass', file, {},
+    { engine: 'anima', seed: 44, prompts, ...(noLora ? { noLora: true } : {}) }, config)
+  // The graph it draws with and the record beside the picture agree.
+  expect(JSON.stringify(mocks.render.mock.calls[0][1]).includes('style.safetensors')).toBe(!noLora)
+  const record = JSON.parse(await readFile(join(folder(), 'sarah_chat_001.json'), 'utf8'))
+  expect(record.lora?.name).toBe(noLora ? undefined : 'style.safetensors')
 })

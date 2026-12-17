@@ -626,7 +626,7 @@ const FREE_HAND_GESTURES: readonly GestureRule[] = [
   { cues: ['hand on her hip', 'hand on hip', 'hand resting on her hip'], tags: ['hand_on_own_hip'] }
 ]
 
-const FREE_HAND_TAGS: ReadonlySet<string> = new Set(FREE_HAND_GESTURES.flatMap((row) => row.tags))
+export const FREE_HAND_TAGS: ReadonlySet<string> = new Set(FREE_HAND_GESTURES.flatMap((row) => row.tags))
 const TWO_HANDED_GESTURES: ReadonlySet<string> = new Set(
   FREE_HAND_GESTURES.filter((row) => row.twoHanded).flatMap((row) => row.tags)
 )

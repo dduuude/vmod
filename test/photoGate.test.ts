@@ -1,3 +1,5 @@
+import { withoutPersonParts } from '../src/shared/photoPrompt'
+import { describesNothingOn } from '../src/shared/photoBody'
 import { describe, expect, it } from 'vitest'
 import {
   allowedPhotoTier,
@@ -282,6 +284,22 @@ describe('a picture of anybody but her', () => {
   it('leaves a picture of her alone that only mentions him', () => {
     expect(describesSomebodyElse('a mirror selfie in his hoodie, for him')).toBe(false)
     expect(describesSomebodyElse('she types up the documents at her desk')).toBe(false)
+    // Her own bike or cat is no partner; her on the other end of the act is.
+    expect(describesSomebodyElse('Riding her bike across the quad, selfie at a red light')).toBe(false)
+    expect(describesSomebodyElse('Kissing her cat on the head')).toBe(false)
+    expect(describesSomebodyElse('kissing her on the couch', 'male')).toBe(true)
+    expect(describesSomebodyElse('kissing her neck', 'male')).toBe(true)
+    expect(describesSomebodyElse('riding her', 'male')).toBe(true)
+    expect(describesSomebodyElse('kissing her wife on the lips')).toBe(true)
+    expect(describesSomebodyElse('kissing her tenderly', 'male')).toBe(true)
+    expect(describesSomebodyElse('riding her new bike to class')).toBe(false)
+    expect(describesSomebodyElse('kissing her on her bike')).toBe(true)
+    expect(describesSomebodyElse('kissing her beside her dog')).toBe(true)
+    // Her own animal or thing only where it ends the phrase: a dog walker or a cat sitter is a person.
+    expect(describesSomebodyElse('Kissing her dog walker on the lips')).toBe(true)
+    expect(describesSomebodyElse('kissing her cat sitter')).toBe(true)
+    expect(describesSomebodyElse('kissing her dog-loving wife')).toBe(true)
+    expect(describesSomebodyElse('kissing her old dog goodbye')).toBe(false)
   })
 
   it('leaves a picture somebody else took of her alone', () => {
@@ -348,5 +366,53 @@ describe('describedPhotoTier, reading words rather than letters', () => {
   it('still reads a plural or a longer form of a stem', () => {
     expect(describedPhotoTier('in matching bras and panties')).toBe('suggestive')
     expect(describedPhotoTier('masturbating on her bed')).toBe('explicit')
+  })
+
+  it('reads a teasing smile as an expression and teasing alone as intent', () => {
+    expect(
+      describedPhotoTier(
+        'In a supermarket aisle, the girl with blonde hair flashes a peace sign with a bright, teasing smirk.',
+        'female'
+      )
+    ).toBe('everyday')
+    expect(describedPhotoTier('A teasing little grin over her coffee', 'female')).toBe('everyday')
+    expect(describedPhotoTier('Teasing the viewer as she tugs her collar', 'female')).toBe('suggestive')
+    expect(describedPhotoTier('A teasing smirk, her bra strap showing', 'female')).toBe('suggestive')
+  })
+
+  it.each([
+    'A selfie in nude lipstick at the cafe',
+    'Graduation day, summa cum laude, cap and gown',
+    'Nothing on tv so we went bowling',
+    'In a sports bra and leggings at the gym',
+    'Tying her laces before the run',
+    "At her sister's baby shower in a sundress",
+    'A towel around her neck after the run',
+    'A denim skirt hitting mid-thigh',
+    'Teasing each other over pizza'
+  ])('reads %s as everyday', (caption) => {
+    expect(describedPhotoTier(caption, 'female')).toBe('everyday')
+    expect(describesNothingOn(caption)).toBe(false)
+  })
+
+  it('still reads the same words as skin where they are', () => {
+    expect(describedPhotoTier('Nude in the shower', 'female')).toBe('explicit')
+    expect(describedPhotoTier('Nothing on but a smile', 'female')).toBe('explicit')
+    expect(describedPhotoTier('A towel wrapped around her after a shower', 'female')).toBe('suggestive')
+    expect(describedPhotoTier('Taking off her sports bra, topless', 'female')).toBe('explicit')
+  })
+
+  it('judges a friend in a group photo by everything but the poster\'s own words', () => {
+    const friendTier = (caption: string) =>
+      describedPhotoTier(withoutPersonParts(caption, 'girl with black hair', ['girl with blonde hair']), 'female')
+    expect(friendTier(
+      'A snack aisle, from the waist up: the girl with black hair leans in, cleavage showing in her cropped top, while the girl with blonde hair beside her flashes a peace sign.'
+    )).toBe('everyday')
+    expect(friendTier(
+      'The girl with black hair smiles in her cardigan. The girl with blonde hair sits beside her in only her underwear.'
+    )).not.toBe('everyday')
+    expect(friendTier(
+      'Both in their bras, the girl with black hair and the girl with blonde hair pose on the bed.'
+    )).not.toBe('everyday')
   })
 })

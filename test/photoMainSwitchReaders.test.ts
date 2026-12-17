@@ -16,7 +16,7 @@ beforeEach(async () => {
   await setModSwitches({ on: { [ID]: true }, options: {} })
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
-it.each(['photos', 'explicit', 'webp', 'body', 'duo'] as const)('reads main %s from the latest known switches', async option => {
+it.each(['photos', 'explicit', 'webp', 'body'] as const)('reads main %s from the latest known switches', async option => {
   for (const value of [false, true]) {
     await setModSwitches(withOption(await getModSwitches(), ID, option, value))
     expect(photoSwitches()[option]).toBe(value)

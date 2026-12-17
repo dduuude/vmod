@@ -114,6 +114,18 @@ function namedWardrobe(
   return saysAny(text, MAIN_NAMES) ? { tags: character.outfit, names: MAIN_NAMES } : null
 }
 
+/**
+ * A character as a scene photo has them: `sceneSet` is a set their own words in the picture named,
+ * kept because the prompt drops those words, and `sceneOutfit` is what the scene had them in,
+ * where not their main outfit.
+ */
+export type SceneDressedCharacter = Character & { sceneSet?: readonly string[]; sceneOutfit?: readonly string[] }
+
+/** The tags of a set the text names outright, or null. */
+export function photoNamedSet(character: Character, text: string): readonly string[] | null {
+  return namedWardrobe(character, text.toLowerCase())?.tags ?? null
+}
+
 /** Only a named set whose tags dress her can replace its name in the prompt. */
 export function photoWardrobeNames(character: Character, caption: string): readonly string[] {
   const set = namedWardrobe(character, caption.toLowerCase())
@@ -124,30 +136,34 @@ export function photoWardrobeNames(character: Character, caption: string): reado
  * Her own wardrobe for this picture as tags, or null where the caption dresses her in something
  * none of her sets is — a towel, a bra, pyjamas — which its own words then describe.
  *
- * In order: a custom set named by its name; her swimsuit, PE kit or everyday clothes named
+ * In order: a set the character's own words in a scene photo named; a custom set named by its name; her swimsuit, PE kit or everyday clothes named
  * outright; the place or activity one of them is for, where the caption names no clothes of its
- * own; and otherwise her main outfit, unless the caption has dressed her itself.
+ * own; and otherwise what the scene had her in, her main outfit unless it says otherwise, unless
+ * the caption has dressed her itself.
  */
 export function photoWardrobe(
-  character: Character,
+  character: SceneDressedCharacter,
   caption: string,
   captionDressesHer: boolean,
   swimwearAllowed: boolean
 ): readonly string[] | null {
   const text = caption.toLowerCase()
 
+  if (character.sceneSet) return character.sceneSet
   const named = namedWardrobe(character, text)
   if (named) return named.tags
 
+  const usual = character.sceneOutfit ?? character.outfit
   if (captionDressesHer) {
-    const removed = removedGarments(character.outfit, text)
+    const removed = removedGarments(usual, text)
     const remaining = removed.reduce((words, noun) => words.replace(removalPattern(noun), ''), text)
     if (removed.length === 0 || saysAny(remaining, GARMENT_NOUNS)) return null
-    return character.outfit
+    return usual
   }
-  if (swimwearAllowed && saysAny(text, SWIM_PLACES)) return swimWardrobe(character)
+  // A PE class in the water is a swimming lesson, so it is in swimwear at any tier.
+  if ((swimwearAllowed || character.sceneOutfit) && saysAny(text, SWIM_PLACES)) return swimWardrobe(character)
   if (saysAny(text, PE_PLACES)) return outfitTagsFor(character, 'pe')
-  return character.outfit
+  return usual
 }
 
 /** Garments a described item can identify within a set; accessories alone do not select one. */

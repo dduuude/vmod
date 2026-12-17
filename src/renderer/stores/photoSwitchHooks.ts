@@ -6,6 +6,7 @@ import {
   type PhotoSwitches
 } from '../../shared/photoSwitches'
 import { usePhotoPpmState } from './photoPpm'
+import { usePhotoConfiguration } from './photoConfiguration'
 import { useModOn, useModOption, useNoNsfwImages } from '@vx/modkit/renderer'
 
 /** Photo Feature's switches in a component, which redraws when one moves. */
@@ -15,7 +16,7 @@ export function usePhotoSwitches(): PhotoSwitches {
   useModOption(PHOTO_FEATURE_ID, 'explicit')
   useModOption(PHOTO_FEATURE_ID, 'webp')
   useModOption(PHOTO_FEATURE_ID, 'body')
-  useModOption(PHOTO_FEATURE_ID, 'duo')
+  usePhotoConfiguration()
   usePhotoPpmState()
   useModOption(PHOTO_FEATURE_ID, 'loader-bunny')
   useModOption(PHOTO_FEATURE_ID, 'loader-shimmer')

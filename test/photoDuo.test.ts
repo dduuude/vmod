@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { groupPhotoPair, photoFriendHandle } from '../src/shared/photoDuo'
+import { pickPhotoPeople, photoFriendHandle } from '../src/shared/photoDuo'
 import { buildDuoPhotoPrompt, duoHeadCount, faceHalfOf, withoutTouching } from '../src/shared/photoPrompt'
 import { character } from './fixtures'
 
 describe('who is in a group photo', () => {
   it('takes two different people from the scene, and nobody from a scene with fewer', () => {
     const friends = { 'ana|lia': { affinity: 4 }, 'ana|risa': { affinity: 5 }, 'lia|risa': { affinity: 6 } }
-    expect(groupPhotoPair(['risa', 'ana', 'lia'], friends, () => 0)).toEqual({ poster: 'risa', friend: 'ana' })
-    expect(groupPhotoPair(['risa', 'ana', 'lia'], friends, () => 0.99)).toEqual({ poster: 'lia', friend: 'ana' })
-    expect(groupPhotoPair(['risa', 'risa'], friends, () => 0)).toBeNull()
-    expect(groupPhotoPair(['risa'], friends)).toBeNull()
+    expect(pickPhotoPeople(['risa', 'ana', 'lia'], friends, 2, () => 0)).toEqual(['risa', 'ana'])
+    expect(pickPhotoPeople(['risa', 'ana', 'lia'], friends, 2, () => 0.99)).toEqual(['lia', 'ana'])
+    expect(pickPhotoPeople(['risa', 'risa'], friends, 2, () => 0)).toBeNull()
+    expect(pickPhotoPeople(['risa'], friends, 2)).toBeNull()
   })
 
   it('takes only friends or a couple, as the feed does', () => {
@@ -19,16 +19,16 @@ describe('who is in a group photo', () => {
       'ana|lia': { affinity: 4 }
     }
     for (const roll of [0, 0.25, 0.5, 0.99]) {
-      const pair = groupPhotoPair(['risa', 'ana', 'lia'], relationships, () => roll)!
-      expect([pair.poster, pair.friend].sort()).toEqual(['ana', 'lia'])
+      const pair = pickPhotoPeople(['risa', 'ana', 'lia'], relationships, 2, () => roll)!
+      expect(pair.sort()).toEqual(['ana', 'lia'])
     }
     // Acquaintances and strangers who only share the scene get no photo together.
-    expect(groupPhotoPair(['risa', 'lia'], relationships)).toBeNull()
-    expect(groupPhotoPair(['risa', 'lia'], {})).toBeNull()
-    expect(groupPhotoPair(['risa', 'ana'], relationships)).toBeNull()
+    expect(pickPhotoPeople(['risa', 'lia'], relationships, 2)).toBeNull()
+    expect(pickPhotoPeople(['risa', 'lia'], {}, 2)).toBeNull()
+    expect(pickPhotoPeople(['risa', 'ana'], relationships, 2)).toBeNull()
     // A couple counts whatever their affinity.
-    expect(groupPhotoPair(['risa', 'lia'], { 'lia|risa': { affinity: 0, dating: 3 } }, () => 0))
-      .toEqual({ poster: 'risa', friend: 'lia' })
+    expect(pickPhotoPeople(['risa', 'lia'], { 'lia|risa': { affinity: 0, dating: 3 } }, 2, () => 0))
+      .toEqual(['risa', 'lia'])
   })
 })
 
@@ -71,9 +71,9 @@ describe('a picture of two', () => {
   })
 
 
-  it('draws them apart, never touching, and leaves her legs out of a shot from the waist up', () => {
-    const prompts = buildDuoPhotoPrompt(risa, ana, 'everyday', 'Me and Ana at the cafe, hugging and smiling at the camera')
-    expect(prompts.scene).not.toMatch(/hugg|Ana/)
+  it('keeps their faces apart, and leaves her legs out of a shot from the waist up', () => {
+    const prompts = buildDuoPhotoPrompt(risa, ana, 'everyday', 'Me and Ana at the cafe, kissing and smiling at the camera')
+    expect(prompts.scene).not.toMatch(/kiss|Ana/)
     expect(prompts.scene).toContain('her friend')
     expect(prompts.left).toContain('(pink_top:1.2)')
     expect(prompts.left).not.toMatch(/thighhighs|sneakers/)
@@ -167,6 +167,14 @@ describe('a picture of two', () => {
     expect(prompts.right).toContain(right)
   })
 
+  it('only drops a resting head when it meets the other person', () => {
+    for (const rest of ['her hand', 'her pillow', 'the headboard']) {
+      const action = `She rests her head on ${rest}`
+      expect(withoutTouching(action)).toBe(action)
+    }
+    expect(withoutTouching('She rests her head on her shoulder')).toBe('She')
+  })
+
   it('keeps their room and the place after touching', () => {
     const prompts = buildDuoPhotoPrompt(
       risa,
@@ -175,9 +183,11 @@ describe('a picture of two', () => {
       'Her and Ana in her room wearing their everyday clothes, smiling.'
     )
     expect(prompts.scene).toContain('Her and her friend in her room, smiling')
-    expect(withoutTouching('Her and her friend hugging beside the arcade cabinets.')).toBe(
+    expect(withoutTouching('Her and her friend cheek to cheek beside the arcade cabinets.')).toBe(
       'Her and her friend beside the arcade cabinets.'
     )
+    // A hug stays: each keeps to their own side.
+    expect(withoutTouching('Her and her friend hugging.')).toBe('Her and her friend hugging.')
   })
 
   it('keeps described clothes out of the scene and each wardrobe in its own half', () => {
@@ -290,13 +300,14 @@ it.each([
 })
 
 describe('a picture of two kept apart', () => {
-  it('keeps hugging, cuddling, kissing and lying on each other off every pairing', () => {
+  it('keeps kissing and lying on each other off every pairing', () => {
     const girl = character({ charId: 'risa', firstName: 'Risa' })
     const her = character({ charId: 'ana', firstName: 'Ana' })
     const guy = character({ charId: 'kai', firstName: 'Kai', gender: 'male' })
     for (const [a, b] of [[girl, guy], [girl, her], [guy, girl]] as const) {
       const negative = buildDuoPhotoPrompt(a, b, 'everyday', 'Me and my friend at the park', 'ppm').negative.split(/,\s*/)
-      expect(negative).toEqual(expect.arrayContaining(['couple', 'hug', 'cuddling', 'kiss', 'lying_on_person']))
+      expect(negative).toEqual(expect.arrayContaining(['kiss', 'lying_on_person']))
+      expect(negative).not.toContain('hug')
     }
   })
 })

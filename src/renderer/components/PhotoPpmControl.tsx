@@ -5,7 +5,6 @@ import {
   gestures,
   quietLift,
   quietPress,
-  type OptionControlProps,
   useLocalImageSource,
   type ScreenTheme
 } from '@vx/modkit/renderer'
@@ -18,7 +17,7 @@ const PPM_LINK = (
   <a className="vu-link" href="https://github.com/pamparamm/ComfyUI-ppm" target="_blank" rel="noreferrer">ComfyUI-ppm</a>
 )
 
-export function PhotoPpmControl({ on }: OptionControlProps): JSX.Element | null {
+export function PhotoPpmControl({ on }: { on: boolean }): JSX.Element | null {
   const state = usePhotoPpmState()
   const source = useLocalImageSource()
   const [installing, setInstalling] = useState(false)
