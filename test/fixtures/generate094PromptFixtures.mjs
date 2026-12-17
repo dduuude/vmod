@@ -1,5 +1,5 @@
 // Regenerate only from the pinned official source, never from VE's prompt builders.
-// Run from a checkout containing that commit: node test/fixtures/generate092PromptFixtures.mjs
+// Run from a checkout containing that commit: node test/fixtures/generate094PromptFixtures.mjs
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,14 +9,14 @@ import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
-const upstream = '7615a5a6d3097c642ab07f2cf17167cb0c104bb9'
+const upstream = '4923fd87f68dc07ba8efb41ca5620efb72c8fa7c'
 const git = args => execFileSync('git', ['-c', `safe.directory=${repo}`, ...args], {
   cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024
 })
 const files = new Set(git(['ls-tree', '-r', '--name-only', upstream, '--', 'src']).trim().split('\n'))
 const resolveSource = name => [name, `${name}.ts`, `${name}.tsx`, `${name}.json`, `${name}/index.ts`]
   .find(file => files.has(file))
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 've-upstream092-prompts-'))
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 've-upstream094-prompts-'))
 const oracleFile = path.join(temp, 'upstream.cjs'), casesFile = path.join(temp, 'cases.cjs')
 try {
   await build({
@@ -55,14 +55,14 @@ try {
   const oracle = require(oracleFile), cases = require(casesFile)
   const fixture = {
     upstream,
-    generatedBy: 'test/fixtures/generate092PromptFixtures.mjs (all oracle dependencies read from pinned Git objects)',
+    generatedBy: 'test/fixtures/generate094PromptFixtures.mjs (all oracle dependencies read from pinned Git objects)',
     textingPersona: oracle.__fixtureTextingPersona,
     cases: cases.newGamePromptCases(oracle).map(({ name, request }) => ({
       name, sha256: cases.promptFingerprint(request)
     }))
   }
-  fs.writeFileSync(path.join(repo, 'test/fixtures/upstream092PromptHashes.json'), JSON.stringify(fixture, null, 2) + '\n')
-  console.log(`Wrote ${fixture.cases.length} official 0.9.2 request fingerprints and the texting persona.`)
+  fs.writeFileSync(path.join(repo, 'test/fixtures/upstream094PromptHashes.json'), JSON.stringify(fixture, null, 2) + '\n')
+  console.log(`Wrote ${fixture.cases.length} official 0.9.4 request fingerprints and the texting persona.`)
 } finally {
   for (const file of [oracleFile, casesFile]) if (fs.existsSync(file)) fs.unlinkSync(file)
   fs.rmdirSync(temp)

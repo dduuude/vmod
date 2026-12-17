@@ -48,6 +48,17 @@ describe('a saved deferred opening', () => {
     expect(kept?.love.argued[0].a).toBe('a')
   })
 
+  it('keeps why she turned him down and when he advised a break-up', () => {
+    const outcomes = [
+      { charId: 'a', about: 'b', result: 'turnedDown' as const, taken: true as const },
+      { charId: 'c', about: 'd', result: 'brokeUp' as const, later: true as const }
+    ]
+    const input = { newTransfers: 0, love: { argued: [], outcomes } }
+    expect(readDeferredOpeningNotes(input)).toEqual(input)
+    const odd = { love: { outcomes: [{ ...outcomes[1], later: 'yes' }] } }
+    expect(readDeferredOpeningNotes(odd)?.love.outcomes).toEqual([{ charId: 'c', about: 'd', result: 'brokeUp' }])
+  })
+
   it('drops malformed saved entries and refuses a non-object context', () => {
     const input = { newTransfers: -1, love: { argued: [null, { a: 7, b: 'b' }], outcomes: [null, { charId: 'a', about: 'b', result: 'unknown' }] } }
     expect(readDeferredOpeningNotes(input)).toEqual({ newTransfers: 0, love: { argued: [], outcomes: [] } })

@@ -226,6 +226,7 @@ export interface Conversation {
     // (undocumented)
     deferredLove?: LoveText & {
         taken?: true;
+        later?: true;
     };
     ex?: Record<string, ModSlice>;
     heldReply?: {
@@ -1328,7 +1329,7 @@ export interface ProjectSession {
 }
 
 // @public
-export const PROMPT_PARTS: readonly ['persona', 'jsonRules', 'setting', 'reader', 'cast', 'now', 'class', 'lorebook', 'modLines', 'storySoFar', 'sceneSoFar', 'yourTurn'];
+export const PROMPT_PARTS: readonly ['persona', 'jsonRules', 'setting', 'reader', 'cast', 'now', 'sceneRules', 'class', 'lorebook', 'modLines', 'storySoFar', 'sceneSoFar', 'yourTurn'];
 
 // @public
 export type PromptEdit = {
@@ -1616,6 +1617,7 @@ export interface StructuredRequest {
     images?: ReferenceImage[];
     kind?: PromptKind;
     logFrom?: number;
+    maxOutputTokens?: number;
     minThinking?: ThinkingLevel;
     modTags?: Record<string, unknown>;
     parts?: PromptPart[];
