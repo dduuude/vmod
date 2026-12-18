@@ -14,5 +14,5 @@ export default {
     blurb: 'Cards on the table: quick ones for anywhere, and longer ones for an evening in.',
     games: [HIGH_LOW, BLACKJACK, POKER, CAT_PAIRS]
   }),
-  game: '0.9.2'
+  game: '>=0.9.2 <=0.9.4'
 }

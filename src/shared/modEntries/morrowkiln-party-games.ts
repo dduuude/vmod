@@ -12,5 +12,5 @@ export default {
     blurb: 'Games for a drink and a dare among adults: the kind an evening turns on.',
     games: [BEER_PONG, TRUTH_OR_DARE]
   }),
-  game: '0.9.2'
+  game: '>=0.9.2 <=0.9.4'
 }

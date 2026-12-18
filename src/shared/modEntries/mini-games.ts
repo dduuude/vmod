@@ -5,7 +5,7 @@ const def: ModDef = {
   id: MINI_GAMES,
   name: 'Mini-games',
   author: 'morrowkiln',
-  version: '0.2.5', game: '0.9.2',
+  version: '0.2.5', game: '>=0.9.2 <=0.9.4',
   scope: 'anytime',
   // Off until the player turns it on, as every new mod in the build ships.
   defaultOn: false,

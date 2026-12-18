@@ -27,5 +27,5 @@ export default {
       CLAW_MACHINE,
     ],
   }),
-  game: '0.9.2'
+  game: '>=0.9.2 <=0.9.4'
 };
