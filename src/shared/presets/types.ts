@@ -27,6 +27,7 @@ export const GAME_MARKERS = [
   'reader',
   'cast',
   'now',
+  'sceneRules',
   'class',
   'lorebook',
   'modLines',
@@ -37,8 +38,8 @@ export const GAME_MARKERS = [
 ] as const satisfies readonly (PromptPartId | 'storyRecall')[]
 export type GameMarker = (typeof GAME_MARKERS)[number]
 
-/** Parts a preset can neither disable nor move out of `system`: the reply contract. */
-export const PROTECTED_MARKERS: readonly GameMarker[] = ['jsonRules']
+/** Parts a preset cannot turn off: the reply contract, the rules every scene shares and this scene's own. */
+export const PROTECTED_MARKERS: readonly GameMarker[] = ['jsonRules', 'sceneRules']
 
 /** The parts the builders put in `system`; every other part goes in `user`. */
 export const SYSTEM_MARKERS: readonly GameMarker[] = ['persona', 'jsonRules', 'setting']

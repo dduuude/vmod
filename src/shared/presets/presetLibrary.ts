@@ -1,5 +1,5 @@
 import { appError } from '@vx/modkit/shared'
-import { nativeDefaultPreset } from './gameParts'
+import { nativeDefaultPreset, withGameParts } from './gameParts'
 import { importPreset, type ImportResult } from './detect'
 import { isSafePresetId, toPresetFile, validatePreset, type PresetFile } from './presetRules'
 import { presetFromBackup } from './studioBackup'
@@ -59,12 +59,15 @@ export function repairedLibrary(
   return { active: chosen.id, presets: held }
 }
 
-/** Reads a stored preset object, or null where it is malformed or its id is not the one it is kept under. */
+/**
+ * Reads a stored preset object, or null where it is malformed or its id is not the one it is kept
+ * under. A game part the preset has no row for, being newer than it, gets its row.
+ */
 export function readStoredPreset(json: unknown, expectedId?: string): PresetFile | null {
   const checked = validatePreset(json)
   if (!checked.ok) return null
   if (expectedId !== undefined && checked.preset.id !== expectedId) return null
-  return checked.preset
+  return { ...checked.preset, blocks: withGameParts(checked.preset.blocks) }
 }
 
 /** The preset checked for keeping; refuses a malformed one or an unsafe id. */

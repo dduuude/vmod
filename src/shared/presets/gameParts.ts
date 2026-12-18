@@ -32,6 +32,7 @@ const MARKER_NAMES: Record<GameMarker, string> = {
   reader: 'Reader',
   cast: 'Cast',
   now: 'Now',
+  sceneRules: 'Scene reply rules',
   class: 'Class',
   lorebook: 'Lorebook',
   modLines: 'Mod lines',

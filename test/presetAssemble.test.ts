@@ -113,6 +113,23 @@ describe('placement', () => {
     expect(applyPreset(input(), p, {}, ctx).system).toBe(SYSTEM)
   })
 
+  it("always sends the scene's own reply rules, even from a preset kept before they had a row", () => {
+    const parts: GamePart[] = [
+      ...SYSTEM_PARTS,
+      ...USER_PARTS.slice(0, 3),
+      { id: 'sceneRules', role: 'user', text: 'SCENE RULES' },
+      ...USER_PARTS.slice(3)
+    ]
+    const user = 'READER {{user}}\nCAST\nNOW\nSCENE RULES\nSTORY\nSCENE\nTURN'
+    const off = preset({})
+    off.blocks.find((b) => b.marker === 'sceneRules')!.enabled = false
+    const older = preset({})
+    older.blocks = older.blocks.filter((b) => b.marker !== 'sceneRules')
+    for (const p of [nativeDefaultPreset('d'), off, older]) {
+      expect(applyPreset(input({ user, parts }), p, {}, ctx).user).toBe(user)
+    }
+  })
+
   it('places depth blocks around the player\'s turn: 0 after it, 1 before it', () => {
     const p = preset({
       sceneSoFar: [

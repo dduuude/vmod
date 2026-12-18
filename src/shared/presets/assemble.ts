@@ -247,7 +247,7 @@ function arrangeWhole(
 /**
  * Applies `preset` to one scene request, its rows taken system first, then user, then depth, so
  * their order across sides counts for nothing. Preset blocks resolve their macros in that order against
- * `vars` (never the game's own text); `jsonRules` is always kept and stays in `system`; with
+ * `vars` (never the game's own text); `jsonRules` and `sceneRules` are always kept; with
  * `mainReplacesPersona` and its main block present the persona part is dropped. A part the preset
  * turns off takes the text mods pinned after it along. When `parts` is absent or cannot be found in
  * the final strings the two strings are arranged whole, so neither the persona switch nor a depth

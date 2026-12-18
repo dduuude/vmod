@@ -143,7 +143,7 @@ const GAME_ROWS: Record<GameMarker, { word: string; hint: string }> = {
   },
   jsonRules: {
     word: 'Game: reply rules',
-    hint: 'The shape every reply must take, and the backgrounds, outfits and CGs it may name. Always sent.'
+    hint: 'The shape every reply must take, and the backgrounds it may name. Always sent.'
   },
   setting: { word: 'Game: setting', hint: 'The world every scene is set in: Venus University and the city of Veridan.' },
   reader: { word: 'Game: the reader', hint: 'Who the reader is, and his timetable.' },
@@ -154,6 +154,10 @@ const GAME_ROWS: Record<GameMarker, { word: string; hint: string }> = {
   now: {
     word: 'Game: date and time',
     hint: 'The date, the hour and the weather, the background, and who is on screen in what.'
+  },
+  sceneRules: {
+    word: 'Game: reply rules for this scene',
+    hint: "The outfits and CGs this scene's cast may be shown in. Always sent when they have any."
   },
   class: {
     word: 'Game: class',
