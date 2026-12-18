@@ -1170,6 +1170,9 @@ export interface ModSlice {
 }
 
 // @public
+export type ModSpec = Omit<Manifest, 'manifest' | 'author' | 'version' | 'source' | 'kit' | 'hooks' | 'main'>;
+
+// @public
 export interface ModSwitches {
     on: Record<string, boolean>;
     options: Record<string, boolean>;
