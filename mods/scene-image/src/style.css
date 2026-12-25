@@ -37,6 +37,44 @@
   overflow-wrap: anywhere;
 }
 
+.scene-image-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.scene-image-progress,
+.scene-image-error {
+  margin: 0;
+  color: var(--vu-text-body);
+  font: 500 14px/1.4 var(--font-body);
+}
+
+.scene-image-error {
+  color: var(--vu-danger);
+}
+
+.scene-image-prompt-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 34vh;
+  overflow: auto;
+}
+
+.scene-image-prompt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--vu-text-body);
+  font: 700 13px/1.4 var(--font-body);
+}
+
+.scene-image-prompt-field .vu-input {
+  width: 100%;
+  font: 400 14px/1.4 var(--font-body);
+}
+
 .scene-image-panel .vu-foot {
   justify-content: flex-end;
 }

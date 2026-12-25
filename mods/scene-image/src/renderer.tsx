@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import {
@@ -17,24 +17,15 @@ import {
   type SceneView,
   type SceneViewLine
 } from '@vx/modkit/renderer'
+import {
+  makeSceneImagePrompt,
+  visibleSceneLines,
+  type SceneImagePrompt
+} from './sceneImagePrompt'
 
 const selectScene = (view: SceneView | null): SceneView | null => view
-const emptyLines: readonly SceneViewLine[] = Object.freeze([])
 const sceneText = (lines: readonly SceneViewLine[]): string =>
   lines.map(({ text }) => text).join('\n\n')
-function visibleLines(view: SceneView | null): readonly SceneViewLine[] {
-  const currentLine = view?.line
-  if (!view || !currentLine) return emptyLines
-
-  const referenceIndex = view.lines.indexOf(currentLine)
-  const lineIndex = referenceIndex >= 0
-    ? referenceIndex
-    : view.lines.findIndex(
-        (line) => line.speaker === currentLine.speaker && line.text === currentLine.text
-      )
-
-  return lineIndex >= 0 ? view.lines.slice(0, lineIndex + 1) : emptyLines
-}
 
 function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
   const view = useScene(selectScene)
@@ -44,7 +35,7 @@ function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
       label="Scene Image: show scene"
       state={visible && view ? 'shown' : 'gone'}
       onClick={() => {
-        const text = sceneText(visibleLines(view))
+        const text = sceneText(visibleSceneLines(view))
         console.log('[scene-image] Current scene text:', text)
         open()
       }}
@@ -57,11 +48,30 @@ function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
 function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | null {
   const view = useScene(selectScene)
   const [showFullScene, setShowFullScene] = useState(false)
+  const [prompt, setPrompt] = useState<SceneImagePrompt | null>(null)
+  const [promptError, setPromptError] = useState<string | null>(null)
+  const [makingPrompt, setMakingPrompt] = useState(false)
   const { host, overlayProps } = useModalShell(onClose)
 
   if (!host) return null
 
-  const lines = showFullScene ? (view?.lines ?? emptyLines) : visibleLines(view)
+  const lines = showFullScene ? (view?.lines ?? []) : visibleSceneLines(view)
+  const visibleText = sceneText(visibleSceneLines(view))
+
+  const makePrompt = async (): Promise<void> => {
+    setMakingPrompt(true)
+    setPromptError(null)
+    setPrompt(null)
+    try {
+      setPrompt(await makeSceneImagePrompt(view))
+    } catch (error) {
+      setPromptError(
+        error instanceof Error ? error.message : 'The image prompt could not be made.'
+      )
+    } finally {
+      setMakingPrompt(false)
+    }
+  }
 
   return createPortal(
     <motion.div
@@ -98,6 +108,68 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
             <p className="vu-empty">No scene text yet.</p>
           )}
         </div>
+        <div className="scene-image-prompt-actions">
+          <motion.button
+            className="vu-btn vu-btn--quiet"
+            type="button"
+            disabled={makingPrompt || !visibleText.trim()}
+            aria-busy={makingPrompt}
+            {...gestures(false, quietLift, quietPress)}
+            onClick={() => void makePrompt()}
+          >
+            Make image prompt
+          </motion.button>
+          {makingPrompt && (
+            <p className="scene-image-progress" role="status">
+              Making image prompt…
+            </p>
+          )}
+        </div>
+        {promptError && (
+          <p className="scene-image-error" role="alert">
+            Could not make image prompt: {promptError}
+          </p>
+        )}
+        {prompt && (
+          <div className="scene-image-prompt-fields">
+            <label className="scene-image-prompt-field" htmlFor="scene-image-description">
+              Visual description
+              <textarea
+                id="scene-image-description"
+                className="vu-input vu-input--multiline"
+                rows={3}
+                value={prompt.visualDescription}
+                onChange={(event) =>
+                  setPrompt({ ...prompt, visualDescription: event.currentTarget.value })
+                }
+              />
+            </label>
+            <label className="scene-image-prompt-field" htmlFor="scene-image-positive">
+              Positive prompt
+              <textarea
+                id="scene-image-positive"
+                className="vu-input vu-input--multiline"
+                rows={4}
+                value={prompt.positivePrompt}
+                onChange={(event) =>
+                  setPrompt({ ...prompt, positivePrompt: event.currentTarget.value })
+                }
+              />
+            </label>
+            <label className="scene-image-prompt-field" htmlFor="scene-image-negative">
+              Negative prompt
+              <textarea
+                id="scene-image-negative"
+                className="vu-input vu-input--multiline"
+                rows={3}
+                value={prompt.negativePrompt}
+                onChange={(event) =>
+                  setPrompt({ ...prompt, negativePrompt: event.currentTarget.value })
+                }
+              />
+            </label>
+          </div>
+        )}
         <div className="vu-foot">
           <motion.button
             className="vu-btn vu-btn--quiet"
