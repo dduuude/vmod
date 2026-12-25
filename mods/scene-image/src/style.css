@@ -1,0 +1,42 @@
+.scene-image-seat-label {
+  color: inherit;
+  font: 700 12px var(--font-mono);
+  white-space: nowrap;
+}
+
+.scene-image-panel {
+  --paper-offset: 12px 11px;
+  --paper-tilt: -0.8deg;
+  --paper-face: var(--vu-surface);
+  --paper-shadow: var(--vu-panel-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(900px, calc(100% - 60px));
+  max-height: calc(100% - 90px);
+  padding: 78px 48px 30px;
+  border-radius: 32px;
+  color: var(--vu-text);
+  font-family: var(--font-body);
+}
+
+.scene-image-lines {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.scene-image-line {
+  margin: 0;
+  color: var(--vu-text-body);
+  font: 400 18px/1.5 var(--font-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.scene-image-panel .vu-foot {
+  justify-content: flex-end;
+}
