@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { character, invoke, Lightbox } from '@vx/modkit/renderer'
-import { imageTypeOf } from '@vx/modkit/shared'
+import { characterLoraOf, imageTypeOf } from '@vx/modkit/shared'
 import {
   CheckField,
   SelectField,
@@ -30,12 +30,37 @@ import {
 import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
   isCameraStyle,
+  isImageQuality,
   type SceneImageSettings
 } from './sceneImageSettings'
 
 const selectScene = (view: SceneView | null): SceneView | null => view
 const sceneText = (lines: readonly SceneViewLine[]): string =>
   lines.map(({ text }) => text).join('\n\n')
+
+interface DrawnCharacterLora {
+  name: string
+  weight: number
+  owner: string
+}
+
+/**
+ * The LoRA of the character the moment is about: the latest speaker among the visible lines who
+ * is on stage and has one, otherwise the first character on stage who has one.
+ */
+function mainCharacterLora(view: SceneView | null): DrawnCharacterLora | null {
+  if (!view) return null
+  const speakers = visibleSceneLines(view)
+    .map(({ speaker }) => speaker)
+    .reverse()
+    .filter((speaker) => view.present.includes(speaker))
+  for (const charId of new Set([...speakers, ...view.present])) {
+    const found = character(charId)
+    const lora = found ? characterLoraOf(found) : null
+    if (found && lora) return { name: lora.name, weight: lora.weight, owner: found.firstName }
+  }
+  return null
+}
 
 function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
   const view = useScene(selectScene)
@@ -94,7 +119,9 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
   const dirty =
     settings.styleLoraStrength !== savedSettings.styleLoraStrength ||
     settings.extraPositiveTags !== savedSettings.extraPositiveTags ||
-    settings.cameraStyle !== savedSettings.cameraStyle
+    settings.cameraStyle !== savedSettings.cameraStyle ||
+    settings.imageQuality !== savedSettings.imageQuality ||
+    settings.useCharacterLora !== savedSettings.useCharacterLora
 
   const updateSettings = (next: SceneImageSettings): void => {
     setSettings(next)
@@ -193,6 +220,31 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
         }}
         disabled={disabled}
       />
+      <SelectField
+        id="scene-image-quality"
+        label="Image quality"
+        hint="High adds the game's upscale, a second pass and a face fixer. It looks better and takes noticeably longer."
+        value={settings.imageQuality}
+        options={[
+          { value: 'fast', label: 'Fast' },
+          { value: 'high', label: 'High' }
+        ]}
+        onChange={(imageQuality) => {
+          if (!isImageQuality(imageQuality)) {
+            setSaveError('Choose a listed image quality.')
+            return
+          }
+          updateSettings({ ...settings, imageQuality })
+        }}
+        disabled={disabled}
+      />
+      <CheckField
+        id="scene-image-character-lora"
+        label="Use the main character's LoRA"
+        checked={settings.useCharacterLora}
+        onChange={(useCharacterLora) => updateSettings({ ...settings, useCharacterLora })}
+        disabled={disabled}
+      />
       {(loadError || saveError) && (
         <p className="scene-image-settings-error" role="alert">
           {loadError ?? saveError}
@@ -226,6 +278,8 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   const [rendering, setRendering] = useState(false)
   const [renderError, setRenderError] = useState<string | null>(null)
   const [renderStep, setRenderStep] = useState<string | null>(null)
+  const [renderNote, setRenderNote] = useState<string | null>(null)
+  const [promptLora, setPromptLora] = useState<DrawnCharacterLora | null>(null)
   const [renderElapsed, setRenderElapsed] = useState(0)
   const [renderedImage, setRenderedImage] = useState<string | null>(null)
   const renderController = useRef<AbortController | null>(null)
@@ -251,6 +305,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setMakingPrompt(true)
     setPromptError(null)
     setPrompt(null)
+    setPromptLora(null)
     try {
       const settingsResult = await invoke<SceneImageSettings>(
         'scene-image',
@@ -262,6 +317,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         .map((charId) => character(charId)?.baseAppearance)
         .filter((tags): tags is string[] => tags !== undefined)
       setPrompt(await makeSceneImagePrompt(view, characterTagGroups, settingsResult.data))
+      setPromptLora(settingsResult.data.useCharacterLora ? mainCharacterLora(view) : null)
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
@@ -276,6 +332,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setRendering(true)
     setRenderError(null)
     setRenderStep(null)
+    setRenderNote(null)
     setRenderElapsed(0)
     const controller = new AbortController()
     renderController.current = controller
@@ -288,13 +345,15 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     const progressTimer = window.setInterval(() => {
       if (polling || controller.signal.aborted) return
       polling = true
-      void invoke<{ step: string | null }>(
+      void invoke<{ step: string | null; note: string | null }>(
         'scene-image',
         'progress',
         [],
         { signal: controller.signal }
       ).then((result) => {
-        if (result.ok) setRenderStep(result.data.step)
+        if (!result.ok) return
+        setRenderStep(result.data.step)
+        if (result.data.note) setRenderNote(result.data.note)
       }).finally(() => {
         polling = false
       })
@@ -304,7 +363,12 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
       const result = await invoke<Uint8Array>(
         'scene-image',
         'render',
-        [prompt.positivePrompt, prompt.negativePrompt, prompt.styleLoraStrength],
+        [
+          prompt.positivePrompt,
+          prompt.negativePrompt,
+          prompt.styleLoraStrength,
+          promptLora ? { name: promptLora.name, weight: promptLora.weight } : null
+        ],
         { signal: controller.signal }
       )
       if (!result.ok) {
@@ -428,6 +492,13 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
           </div>
         )}
         {prompt && (
+          <p className="scene-image-progress">
+            {promptLora
+              ? `Character LoRA: ${promptLora.owner}`
+              : 'No character LoRA for this moment.'}
+          </p>
+        )}
+        {prompt && (
           <div className="scene-image-render-actions">
             <motion.button
               className="vu-btn vu-btn--quiet"
@@ -452,6 +523,11 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
               </p>
             )}
           </div>
+        )}
+        {renderNote && (
+          <p className="scene-image-progress" role="status">
+            {renderNote}
+          </p>
         )}
         {renderError && (
           <p className="scene-image-error" role="alert">

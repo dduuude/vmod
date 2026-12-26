@@ -16,8 +16,8 @@ export interface SceneImagePrompt {
   styleLoraStrength: number
 }
 
-const qualityTags = ['masterpiece', 'best_quality', 'very_aesthetic'] as const
-const qualityNegativeTags = ['worst_quality', 'bad_quality', 'lowres'] as const
+const qualityTags = ['masterpiece', 'best quality', 'very aesthetic'] as const
+const qualityNegativeTags = ['worst quality', 'bad quality', 'lowres', 'backlighting'] as const
 const generatedNegativeTags = new Set([
   'looking_at_viewer',
   'posing',

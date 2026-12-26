@@ -9,13 +9,114 @@ import {
 } from '@vx/modkit/main'
 import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
-  isSceneImageSettings,
   isStyleLoraStrength,
+  sceneImageSettingsOf,
   type SceneImageSettings
 } from './sceneImageSettings'
 
-const progressBySender = new Map<number, string | null>()
+interface Progress {
+  step: string | null
+  note: string | null
+}
+
+interface CharacterLora {
+  name: string
+  weight: number
+}
+
+type Workflow = Record<string, { class_type: string; inputs: Record<string, unknown> }>
+
+const progressBySender = new Map<number, Progress>()
 const workflowPath = join(__dirname, 'assets', 'scene-image.json')
+
+const refineSettings = {
+  steps: 12,
+  cfg: 4,
+  sampler_name: 'dpmpp_2m_sde',
+  scheduler: 'simple'
+} as const
+
+/**
+ * Adds the game's own detail passes after the first render: an anime upscale shrunk back to
+ * about one and a half times the first size, a light second pass over it, and a face fixer.
+ */
+function addQualityPass(workflow: Workflow): void {
+  workflow['17'] = {
+    class_type: 'UpscaleModelLoader',
+    inputs: { model_name: 'RealESRGAN_x4plus_anime_6B.pth' }
+  }
+  workflow['16'] = {
+    class_type: 'ImageUpscaleWithModel',
+    inputs: { upscale_model: ['17', 0], image: ['8', 0] }
+  }
+  workflow['19'] = {
+    class_type: 'ImageScaleBy',
+    inputs: { image: ['16', 0], upscale_method: 'nearest-exact', scale_by: 0.35 }
+  }
+  workflow['25'] = {
+    class_type: 'VAEEncode',
+    inputs: { pixels: ['19', 0], vae: ['1', 2] }
+  }
+  workflow['23'] = {
+    class_type: 'KSampler',
+    inputs: {
+      model: ['100', 0],
+      positive: ['4', 0],
+      negative: ['5', 0],
+      latent_image: ['25', 0],
+      seed: ['14', 0],
+      ...refineSettings,
+      denoise: 0.3
+    }
+  }
+  workflow['26'] = {
+    class_type: 'VAEDecode',
+    inputs: { samples: ['23', 0], vae: ['1', 2] }
+  }
+  workflow['33'] = {
+    class_type: 'UltralyticsDetectorProvider',
+    inputs: { model_name: 'segm/Anzhc%20Face%20seg%20640%20v2%20y8n.pt' }
+  }
+  workflow['20'] = {
+    class_type: 'FaceDetailer',
+    inputs: {
+      image: ['26', 0],
+      model: ['100', 0],
+      clip: ['100', 1],
+      vae: ['1', 2],
+      positive: ['4', 0],
+      negative: ['5', 0],
+      bbox_detector: ['33', 0],
+      segm_detector_opt: ['33', 1],
+      guide_size: 512,
+      guide_size_for: true,
+      max_size: 1024,
+      seed: ['14', 0],
+      ...refineSettings,
+      denoise: 0.3,
+      feather: 5,
+      noise_mask: true,
+      force_inpaint: true,
+      bbox_threshold: 0.5,
+      bbox_dilation: 10,
+      bbox_crop_factor: 3,
+      sam_detection_hint: 'center-1',
+      sam_dilation: 0,
+      sam_threshold: 0.93,
+      sam_bbox_expansion: 0,
+      sam_mask_hint_threshold: 0.7,
+      sam_mask_hint_use_negative: 'False',
+      drop_size: 10,
+      wildcard: '',
+      cycle: 1,
+      inpaint_model: false,
+      noise_mask_feather: 20,
+      tiled_encode: false,
+      tiled_decode: false
+    }
+  }
+  workflow['41'].inputs.images = ['20', 0]
+}
 
 async function getSceneImageSettings(): Promise<SceneImageSettings> {
   const path = join(modDataPath('scene-image'), 'settings.json')
@@ -30,34 +131,58 @@ async function getSceneImageSettings(): Promise<SceneImageSettings> {
     },
     onMissing: () => DEFAULT_SCENE_IMAGE_SETTINGS
   })
-  const settings = result.kind === 'missing' ? result.value : result.parsed
-  if (!isSceneImageSettings(settings)) {
-    throw new Error('The saved Scene Image settings are invalid.')
-  }
+  const settings = sceneImageSettingsOf(
+    result.kind === 'missing' ? result.value : result.parsed
+  )
+  if (!settings) throw new Error('The saved Scene Image settings are invalid.')
   return settings
 }
 
+function characterLoraOf(value: unknown): CharacterLora | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'object') throw new Error('The character LoRA must be a name and weight.')
+  const lora = value as Record<string, unknown>
+  if (
+    typeof lora.name !== 'string' ||
+    lora.name.trim() === '' ||
+    typeof lora.weight !== 'number' ||
+    !Number.isFinite(lora.weight)
+  ) {
+    throw new Error('The character LoRA must be a name and weight.')
+  }
+  return { name: lora.name, weight: lora.weight }
+}
+
+function errorCodeOf(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return null
+  return typeof error.code === 'string' ? error.code : null
+}
+
+function errorMessageOf(error: unknown): string {
+  if (typeof error !== 'object' || error === null || !('message' in error)) return ''
+  return typeof error.message === 'string' ? error.message : ''
+}
+
 export const invoke = {
-  progress: ({ senderId }: InvokeContext) => ({
-    step: progressBySender.get(senderId) ?? null
-  }),
+  progress: ({ senderId }: InvokeContext) =>
+    progressBySender.get(senderId) ?? { step: null, note: null },
   'get-settings': (_context: InvokeContext) => getSceneImageSettings(),
   'save-settings': async (_context: InvokeContext, value: unknown) => {
-    if (!isSceneImageSettings(value)) {
-      throw new Error('The submitted Scene Image settings are invalid.')
-    }
+    const settings = sceneImageSettingsOf(value)
+    if (!settings) throw new Error('The submitted Scene Image settings are invalid.')
     const path = join(modDataPath('scene-image'), 'settings.json')
-    await writeAtomicJson(path, value, {
+    await writeAtomicJson(path, settings, {
       code: 'SCENE_IMAGE_SETTINGS_WRITE_FAILED',
       message: 'Scene Image settings could not be saved.'
     })
-    return value
+    return settings
   },
   render: async (
     { id, senderId, signal }: InvokeContext,
     positive: unknown,
     negative: unknown,
-    styleLoraStrength: unknown
+    styleLoraStrength: unknown,
+    characterLora: unknown
   ): Promise<Uint8Array> => {
     if (typeof positive !== 'string' || !positive.trim()) {
       throw new Error('A positive prompt is required.')
@@ -68,34 +193,67 @@ export const invoke = {
     if (!isStyleLoraStrength(styleLoraStrength)) {
       throw new Error('The Style LoRA strength must be between 0 and 1.2.')
     }
+    let lora = characterLoraOf(characterLora)
 
-    progressBySender.set(senderId, null)
+    const progress: Progress = { step: null, note: null }
+    progressBySender.set(senderId, progress)
     try {
-      const workflow = JSON.parse(await readFile(workflowPath, 'utf8'))
-      const styleLora = workflow['3']
-      if (!styleLora || !styleLora.inputs) {
-        throw new Error('The Style LoRA node is missing from the scene workflow.')
-      }
-      styleLora.inputs.strength_model = styleLoraStrength
-      styleLora.inputs.strength_clip = styleLoraStrength
-      return await renderComfyImage(
-        id,
-        {
-          workflow,
-          nodes: {
-            saveImage: '41',
-            positivePrompt: '4',
-            negativePrompt: '5',
-            seed: '14'
-          },
-          prompts: { positive, negative },
-          seed: Math.floor(Math.random() * Number.MAX_SAFE_INTEGER)
-        },
-        {
-          signal,
-          onProgress: (step) => progressBySender.set(senderId, step)
+      let high = (await getSceneImageSettings()).imageQuality === 'high'
+      const template = await readFile(workflowPath, 'utf8')
+
+      for (;;) {
+        const workflow = JSON.parse(template) as Workflow
+        const styleLora = workflow['3']
+        if (!styleLora || !styleLora.inputs) {
+          throw new Error('The Style LoRA node is missing from the scene workflow.')
         }
-      )
+        styleLora.inputs.strength_model = styleLoraStrength
+        styleLora.inputs.strength_clip = styleLoraStrength
+        if (high) addQualityPass(workflow)
+
+        try {
+          return await renderComfyImage(
+            id,
+            {
+              workflow,
+              nodes: {
+                saveImage: '41',
+                positivePrompt: '4',
+                negativePrompt: '5',
+                seed: '14',
+                characterLora: '100'
+              },
+              prompts: { positive, negative },
+              seed: Math.floor(Math.random() * Number.MAX_SAFE_INTEGER),
+              lora
+            },
+            {
+              signal,
+              onProgress: (step) => {
+                progress.step = step
+              }
+            }
+          )
+        } catch (error) {
+          const code = errorCodeOf(error)
+          const loraMissing =
+            code === 'COMFY_MODEL_MISSING' && errorMessageOf(error).startsWith('LoRA')
+          if (loraMissing && lora) {
+            lora = null
+            progress.note = "The character's LoRA file is missing, so it was left out."
+          } else if (
+            high &&
+            (code === 'COMFY_NODES_MISSING' || code === 'COMFY_MODEL_MISSING')
+          ) {
+            high = false
+            progress.note =
+              'High quality needs ComfyUI nodes or models this install lacks, so Fast was used.'
+          } else {
+            throw error
+          }
+          progress.step = null
+        }
+      }
     } finally {
       progressBySender.delete(senderId)
     }

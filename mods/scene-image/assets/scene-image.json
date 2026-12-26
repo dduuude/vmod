@@ -15,24 +15,34 @@
       "strength_clip": 1
     }
   },
+  "100": {
+    "class_type": "LoraLoader",
+    "inputs": {
+      "model": ["3", 0],
+      "clip": ["3", 1],
+      "lora_name": "characterLora.safetensors",
+      "strength_model": 1,
+      "strength_clip": 1
+    }
+  },
   "4": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "clip": ["3", 1],
-      "text": "masterpiece, best_quality, very_aesthetic"
+      "clip": ["100", 1],
+      "text": "masterpiece, best quality, very aesthetic"
     }
   },
   "5": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "clip": ["3", 1],
-      "text": "worst_quality, bad_quality, lowres"
+      "clip": ["100", 1],
+      "text": "worst quality, bad quality, lowres, backlighting"
     }
   },
   "7": {
     "class_type": "KSampler",
     "inputs": {
-      "model": ["3", 0],
+      "model": ["100", 0],
       "positive": ["4", 0],
       "negative": ["5", 0],
       "latent_image": ["15", 0],
