@@ -11,6 +11,19 @@ export interface SceneImagePrompt {
   negativePrompt: string
 }
 
+const qualityTags = ['masterpiece', 'best_quality', 'very_aesthetic'] as const
+const negativeTags = ['worst_quality', 'bad_quality', 'lowres'] as const
+const excludedSubjectTags = new Set([
+  '1boy',
+  '1girl',
+  'boy',
+  'girl',
+  'male',
+  'female',
+  'male_focus',
+  'mature_female'
+])
+
 const emptyLines: readonly SceneViewLine[] = Object.freeze([])
 
 export function visibleSceneLines(view: SceneView | null): readonly SceneViewLine[] {
@@ -34,23 +47,51 @@ function visibleSceneText(view: SceneView | null): string {
     .join('\n\n')
 }
 
-function isSceneImagePrompt(value: unknown): value is SceneImagePrompt {
+interface GeneratedSceneDescription {
+  visualDescription: string
+  sceneTags: string
+}
+
+function isGeneratedSceneDescription(value: unknown): value is GeneratedSceneDescription {
   return (
     typeof value === 'object' &&
     value !== null &&
     'visualDescription' in value &&
     typeof value.visualDescription === 'string' &&
     value.visualDescription.trim() !== '' &&
-    'positivePrompt' in value &&
-    typeof value.positivePrompt === 'string' &&
-    value.positivePrompt.trim() !== '' &&
-    'negativePrompt' in value &&
-    typeof value.negativePrompt === 'string' &&
-    value.negativePrompt.trim() !== ''
+    'sceneTags' in value &&
+    typeof value.sceneTags === 'string' &&
+    value.sceneTags.trim() !== ''
   )
 }
 
-export async function makeSceneImagePrompt(view: SceneView | null): Promise<SceneImagePrompt> {
+function sceneTagsOf(text: string): string[] {
+  return [...new Set(
+    text
+      .split(',')
+      .map((tag) => tag.trim().toLowerCase().replace(/\s+/g, '_'))
+      .filter(
+        (tag) =>
+          tag !== '' &&
+          tag !== 'or' &&
+          !tag.startsWith('or_') &&
+          !tag.includes('_or_') &&
+          !excludedSubjectTags.has(tag)
+      )
+  )]
+}
+
+function joinTagGroups(groups: readonly (readonly string[])[]): string {
+  return groups
+    .map((group) => group.filter((tag) => tag.length > 0).join(', '))
+    .filter((group) => group.length > 0)
+    .join(',\n\n')
+}
+
+export async function makeSceneImagePrompt(
+  view: SceneView | null,
+  characterTagGroups: readonly (readonly string[])[] = []
+): Promise<SceneImagePrompt> {
   const sourceText = visibleSceneText(view)
   if (!sourceText.trim()) throw new Error('There is no visible scene text to make a prompt from.')
 
@@ -58,21 +99,25 @@ export async function makeSceneImagePrompt(view: SceneView | null): Promise<Scen
     'scene-image',
     {
       system: [
-        'Turn only the supplied visible scene text into a concise visual description and image prompts for Nova Anime XL (Illustrious XL).',
-        'The visual description should briefly cover the setting, characters clearly present, what they are doing, and the mood.',
-        'Do not invent characters, actions, or visual details unsupported by the text.',
-        'Write both image prompts as comma-separated booru-style tags, not sentences; use lowercase tags and underscores for multiword tags.',
-        'Include the usual quality tags in the positive prompt (masterpiece, best_quality, very_aesthetic) and common quality exclusions in the negative prompt (worst_quality, bad_quality, lowres).',
-        'Return all three non-empty string fields.'
+        'Use only the supplied visible scene text to describe the scene for an anime illustration.',
+        'Write a concise visual description and comma-separated tags for scene details only: location, props, action, mood, and lighting.',
+        'Do not generate character count, gender, identity, appearance, clothing, quality, or negative tags. Character appearance is supplied by the game and is not yours to alter.',
+        'Do not invent details unsupported by the scene. Write tags in lowercase booru style, using underscores for multiword tags, with no alternatives.',
+        'Return non-empty visualDescription and sceneTags strings.'
       ].join(' '),
-      user: `Visible scene text:\n${sourceText}`,
+      user: [
+        `Visible scene text:\n${sourceText}`,
+        `Present characters' game-authored appearance tags (fixed, not to be regenerated):\n${characterTagGroups
+          .map((tags) => tags.join(', '))
+          .filter(Boolean)
+          .join('\n') || 'No character appearance tags are available.'}`
+      ].join('\n\n'),
       schema: objectSchema(
         'scene_image_prompt',
-        ['visualDescription', 'positivePrompt', 'negativePrompt'],
+        ['visualDescription', 'sceneTags'],
         {
           visualDescription: { type: 'string' },
-          positivePrompt: { type: 'string' },
-          negativePrompt: { type: 'string' }
+          sceneTags: { type: 'string' }
         }
       )
     },
@@ -80,13 +125,15 @@ export async function makeSceneImagePrompt(view: SceneView | null): Promise<Scen
   )
 
   if (!result.ok) throw new Error(result.error.message)
-  if (!isSceneImagePrompt(result.data)) {
-    throw new Error('The model did not return a complete scene image prompt.')
+  if (!isGeneratedSceneDescription(result.data)) {
+    throw new Error('The model did not return a complete scene description.')
   }
 
+  const characterTags = [...new Set(characterTagGroups.flat())]
+  const sceneTags = sceneTagsOf(result.data.sceneTags)
   return {
     visualDescription: result.data.visualDescription.trim(),
-    positivePrompt: result.data.positivePrompt.trim(),
-    negativePrompt: result.data.negativePrompt.trim()
+    positivePrompt: joinTagGroups([qualityTags, characterTags, sceneTags]),
+    negativePrompt: negativeTags.join(', ')
   }
 }

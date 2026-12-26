@@ -1,6 +1,8 @@
-import { useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
+import { character, invoke, Lightbox } from '@vx/modkit/renderer'
+import { imageTypeOf } from '@vx/modkit/shared'
 import {
   CheckField,
   TitleTab,
@@ -51,7 +53,24 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   const [prompt, setPrompt] = useState<SceneImagePrompt | null>(null)
   const [promptError, setPromptError] = useState<string | null>(null)
   const [makingPrompt, setMakingPrompt] = useState(false)
+  const [rendering, setRendering] = useState(false)
+  const [renderError, setRenderError] = useState<string | null>(null)
+  const [renderStep, setRenderStep] = useState<string | null>(null)
+  const [renderElapsed, setRenderElapsed] = useState(0)
+  const [renderedImage, setRenderedImage] = useState<string | null>(null)
+  const renderController = useRef<AbortController | null>(null)
   const { host, overlayProps } = useModalShell(onClose)
+
+  useEffect(() => {
+    return () => {
+      renderController.current?.abort()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!renderedImage) return
+    return () => URL.revokeObjectURL(renderedImage)
+  }, [renderedImage])
 
   if (!host) return null
 
@@ -63,13 +82,75 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setPromptError(null)
     setPrompt(null)
     try {
-      setPrompt(await makeSceneImagePrompt(view))
+      const characterTagGroups = (view?.present ?? [])
+        .map((charId) => character(charId)?.baseAppearance)
+        .filter((tags): tags is string[] => tags !== undefined)
+      setPrompt(await makeSceneImagePrompt(view, characterTagGroups))
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
       )
     } finally {
       setMakingPrompt(false)
+    }
+  }
+
+  const testRender = async (): Promise<void> => {
+    if (!prompt || rendering) return
+    setRendering(true)
+    setRenderError(null)
+    setRenderStep(null)
+    setRenderElapsed(0)
+    const controller = new AbortController()
+    renderController.current = controller
+    const startedAt = Date.now()
+    let polling = false
+    const elapsedTimer = window.setInterval(
+      () => setRenderElapsed(Math.floor((Date.now() - startedAt) / 1000)),
+      500
+    )
+    const progressTimer = window.setInterval(() => {
+      if (polling || controller.signal.aborted) return
+      polling = true
+      void invoke<{ step: string | null }>(
+        'scene-image',
+        'progress',
+        [],
+        { signal: controller.signal }
+      ).then((result) => {
+        if (result.ok) setRenderStep(result.data.step)
+      }).finally(() => {
+        polling = false
+      })
+    }, 500)
+
+    try {
+      const result = await invoke<Uint8Array>(
+        'scene-image',
+        'render',
+        [prompt.positivePrompt, prompt.negativePrompt],
+        { signal: controller.signal }
+      )
+      if (!result.ok) {
+        setRenderError(result.error.message)
+        return
+      }
+      const mimeType = imageTypeOf(result.data)
+      if (!mimeType) {
+        setRenderError('ComfyUI returned an image format the preview cannot display.')
+        return
+      }
+      const imageUrl = URL.createObjectURL(new Blob([result.data.slice()], { type: mimeType }))
+      setRenderedImage(imageUrl)
+    } catch (error) {
+      setRenderError(
+        error instanceof Error ? error.message : 'The scene image could not be rendered.'
+      )
+    } finally {
+      window.clearInterval(elapsedTimer)
+      window.clearInterval(progressTimer)
+      renderController.current = null
+      setRendering(false)
     }
   }
 
@@ -170,6 +251,37 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
             </label>
           </div>
         )}
+        {prompt && (
+          <div className="scene-image-render-actions">
+            <motion.button
+              className="vu-btn vu-btn--quiet"
+              type="button"
+              disabled={rendering || !prompt.positivePrompt.trim()}
+              aria-busy={rendering}
+              {...gestures(false, quietLift, quietPress)}
+              onClick={() => void testRender()}
+            >
+              Test render
+            </motion.button>
+            {rendering && (
+              <p className="scene-image-progress" role="status" aria-live="polite">
+                {renderStep ? (
+                  `${renderStep} · ${renderElapsed}s`
+                ) : (
+                  <>
+                    <span className="scene-image-spinner" aria-hidden="true" />
+                    Rendering… {renderElapsed}s
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        )}
+        {renderError && (
+          <p className="scene-image-error" role="alert">
+            Could not render image: {renderError}
+          </p>
+        )}
         <div className="vu-foot">
           <motion.button
             className="vu-btn vu-btn--quiet"
@@ -180,6 +292,9 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
             Close
           </motion.button>
         </div>
+        {renderedImage && (
+          <Lightbox src={renderedImage} onClose={() => setRenderedImage(null)} />
+        )}
       </motion.div>
     </motion.div>,
     host
