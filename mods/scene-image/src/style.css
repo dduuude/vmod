@@ -20,6 +20,43 @@
   font-family: var(--font-body);
 }
 
+.scene-image-mod-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.scene-image-setting-range {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scene-image-setting-range .vu-range-label {
+  width: 150px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.scene-image-setting-range .vu-range {
+  flex: 1;
+  min-width: 0;
+}
+
+.scene-image-settings-status,
+.scene-image-settings-error {
+  margin: 0;
+  font: 500 14px/1.4 var(--font-body);
+}
+
+.scene-image-settings-status {
+  color: var(--vu-text-body);
+}
+
+.scene-image-settings-error {
+  color: var(--vu-danger);
+}
+
 .scene-image-lines {
   display: flex;
   flex: 1 1 auto;

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { character, invoke, Lightbox } from '@vx/modkit/renderer'
 import { imageTypeOf } from '@vx/modkit/shared'
 import {
   CheckField,
+  SelectField,
+  TextField,
   TitleTab,
   gestures,
   panelUnderTab,
@@ -17,13 +19,19 @@ import {
   type ScenePanelProps,
   type SceneSeatProps,
   type SceneView,
-  type SceneViewLine
+  type SceneViewLine,
+  type ModDetailProps
 } from '@vx/modkit/renderer'
 import {
   makeSceneImagePrompt,
   visibleSceneLines,
   type SceneImagePrompt
 } from './sceneImagePrompt'
+import {
+  DEFAULT_SCENE_IMAGE_SETTINGS,
+  isCameraStyle,
+  type SceneImageSettings
+} from './sceneImageSettings'
 
 const selectScene = (view: SceneView | null): SceneView | null => view
 const sceneText = (lines: readonly SceneViewLine[]): string =>
@@ -44,6 +52,168 @@ function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
     >
       <span className="scene-image-seat-label">Scene Image: show scene</span>
     </Seat>
+  )
+}
+
+function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
+  const [settings, setSettings] = useState<SceneImageSettings>(DEFAULT_SCENE_IMAGE_SETTINGS)
+  const [savedSettings, setSavedSettings] = useState<SceneImageSettings>(DEFAULT_SCENE_IMAGE_SETTINGS)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [settingsStatus, setSettingsStatus] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void invoke<SceneImageSettings>('scene-image', 'get-settings', [])
+      .then((result) => {
+        if (!active) return
+        if (!result.ok) {
+          setLoadError(result.error.message)
+          return
+        }
+        setSettings(result.data)
+        setSavedSettings(result.data)
+        setLoadError(null)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setLoadError(
+          error instanceof Error ? error.message : 'Scene Image settings could not be loaded.'
+        )
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const dirty =
+    settings.styleLoraStrength !== savedSettings.styleLoraStrength ||
+    settings.extraPositiveTags !== savedSettings.extraPositiveTags ||
+    settings.cameraStyle !== savedSettings.cameraStyle
+
+  const updateSettings = (next: SceneImageSettings): void => {
+    setSettings(next)
+    setSaveError(null)
+    setSettingsStatus(null)
+  }
+
+  const saveSettings = async (): Promise<void> => {
+    setSaving(true)
+    setSaveError(null)
+    setSettingsStatus(null)
+    try {
+      const result = await invoke<SceneImageSettings>(
+        'scene-image',
+        'save-settings',
+        [settings]
+      )
+      if (!result.ok) {
+        setSaveError(result.error.message)
+        return
+      }
+      setSettings(result.data)
+      setSavedSettings(result.data)
+      setSettingsStatus('Settings saved.')
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : 'Scene Image settings could not be saved.'
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const disabled = loading || saving || loadError !== null
+  const rangeStyle = {
+    '--range-fill': `${(settings.styleLoraStrength / 1.2) * 100}%`
+  } as CSSProperties
+
+  return (
+    <section className="scene-image-mod-settings">
+      <h4 className="vu-mods-label">{mod.name} options</h4>
+      {loading && <p className="scene-image-settings-status" role="status">Loading settings…</p>}
+      <div className="scene-image-setting-range">
+        <div className="vu-range-row">
+          <label className="vu-range-label" htmlFor="scene-image-style-strength">
+            Style LoRA strength
+          </label>
+          <input
+            id="scene-image-style-strength"
+            className="vu-range"
+            type="range"
+            min="0"
+            max="1.2"
+            step="0.01"
+            value={settings.styleLoraStrength}
+            aria-valuetext={settings.styleLoraStrength.toFixed(2)}
+            disabled={disabled}
+            style={rangeStyle}
+            onChange={(event) =>
+              updateSettings({
+                ...settings,
+                styleLoraStrength: Number(event.currentTarget.value)
+              })
+            }
+          />
+          <span className="vu-range-reading">{settings.styleLoraStrength.toFixed(2)}</span>
+        </div>
+        <p className="vu-field-hint">Controls the workflow's model and CLIP strength.</p>
+      </div>
+      <TextField
+        id="scene-image-extra-tags"
+        label="Extra tags always added to the positive prompt"
+        hint="Separate tags with commas."
+        value={settings.extraPositiveTags}
+        onChange={(extraPositiveTags) => updateSettings({ ...settings, extraPositiveTags })}
+        multiline
+        disabled={disabled}
+      />
+      <SelectField
+        id="scene-image-camera-style"
+        label="Camera style"
+        hint="Auto chooses framing for each moment; the other choices guide shot size."
+        value={settings.cameraStyle}
+        options={[
+          { value: 'auto', label: 'Auto' },
+          { value: 'wide', label: 'Wide' },
+          { value: 'medium', label: 'Medium' },
+          { value: 'close', label: 'Close' }
+        ]}
+        onChange={(cameraStyle) => {
+          if (!isCameraStyle(cameraStyle)) {
+            setSaveError('Choose a listed camera style.')
+            return
+          }
+          updateSettings({ ...settings, cameraStyle })
+        }}
+        disabled={disabled}
+      />
+      {(loadError || saveError) && (
+        <p className="scene-image-settings-error" role="alert">
+          {loadError ?? saveError}
+        </p>
+      )}
+      {settingsStatus && (
+        <p className="scene-image-settings-status" role="status">
+          {settingsStatus}
+        </p>
+      )}
+      <motion.button
+        className="vu-btn vu-btn--quiet"
+        type="button"
+        disabled={disabled || !dirty}
+        aria-busy={saving}
+        {...gestures(false, quietLift, quietPress)}
+        onClick={() => void saveSettings()}
+      >
+        Save settings
+      </motion.button>
+    </section>
   )
 }
 
@@ -82,10 +252,16 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setPromptError(null)
     setPrompt(null)
     try {
+      const settingsResult = await invoke<SceneImageSettings>(
+        'scene-image',
+        'get-settings',
+        []
+      )
+      if (!settingsResult.ok) throw new Error(settingsResult.error.message)
       const characterTagGroups = (view?.present ?? [])
         .map((charId) => character(charId)?.baseAppearance)
         .filter((tags): tags is string[] => tags !== undefined)
-      setPrompt(await makeSceneImagePrompt(view, characterTagGroups))
+      setPrompt(await makeSceneImagePrompt(view, characterTagGroups, settingsResult.data))
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
@@ -128,7 +304,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
       const result = await invoke<Uint8Array>(
         'scene-image',
         'render',
-        [prompt.positivePrompt, prompt.negativePrompt],
+        [prompt.positivePrompt, prompt.negativePrompt, prompt.styleLoraStrength],
         { signal: controller.signal }
       )
       if (!result.ok) {
@@ -304,6 +480,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
 console.log('[scene-image] Mod loaded')
 
 registerHooks('scene-image', {
+  modDetail: (mod) => mod.id === 'scene-image' ? SceneImageSettingsPage : undefined,
   scenePlay: {
     creator: true,
     Seat: SceneImageSeat,

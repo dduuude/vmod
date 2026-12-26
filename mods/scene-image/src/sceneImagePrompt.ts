@@ -4,15 +4,26 @@ import {
   type SceneView,
   type SceneViewLine
 } from '@vx/modkit/renderer'
+import {
+  DEFAULT_SCENE_IMAGE_SETTINGS,
+  type SceneImageSettings
+} from './sceneImageSettings'
 
 export interface SceneImagePrompt {
   visualDescription: string
   positivePrompt: string
   negativePrompt: string
+  styleLoraStrength: number
 }
 
 const qualityTags = ['masterpiece', 'best_quality', 'very_aesthetic'] as const
-const negativeTags = ['worst_quality', 'bad_quality', 'lowres'] as const
+const qualityNegativeTags = ['worst_quality', 'bad_quality', 'lowres'] as const
+const generatedNegativeTags = new Set([
+  'looking_at_viewer',
+  'posing',
+  'portrait',
+  'simple_background'
+])
 const excludedSubjectTags = new Set([
   '1boy',
   '1girl',
@@ -50,6 +61,7 @@ function visibleSceneText(view: SceneView | null): string {
 interface GeneratedSceneDescription {
   visualDescription: string
   sceneTags: string
+  negativeTags: string
 }
 
 function isGeneratedSceneDescription(value: unknown): value is GeneratedSceneDescription {
@@ -61,7 +73,9 @@ function isGeneratedSceneDescription(value: unknown): value is GeneratedSceneDes
     value.visualDescription.trim() !== '' &&
     'sceneTags' in value &&
     typeof value.sceneTags === 'string' &&
-    value.sceneTags.trim() !== ''
+    value.sceneTags.trim() !== '' &&
+    'negativeTags' in value &&
+    typeof value.negativeTags === 'string'
   )
 }
 
@@ -81,6 +95,24 @@ function sceneTagsOf(text: string): string[] {
   )]
 }
 
+function extraTagsOf(text: string): string[] {
+  return [...new Set(
+    text
+      .split(/[,\n]/)
+      .map((tag) => tag.trim().toLowerCase().replace(/\s+/g, '_'))
+      .filter(Boolean)
+  )]
+}
+
+function generatedNegativeTagsOf(text: string): string[] {
+  return [...new Set(
+    text
+      .split(',')
+      .map((tag) => tag.trim().toLowerCase().replace(/\s+/g, '_'))
+      .filter((tag) => generatedNegativeTags.has(tag))
+  )]
+}
+
 function joinTagGroups(groups: readonly (readonly string[])[]): string {
   return groups
     .map((group) => group.filter((tag) => tag.length > 0).join(', '))
@@ -90,7 +122,8 @@ function joinTagGroups(groups: readonly (readonly string[])[]): string {
 
 export async function makeSceneImagePrompt(
   view: SceneView | null,
-  characterTagGroups: readonly (readonly string[])[] = []
+  characterTagGroups: readonly (readonly string[])[] = [],
+  settings: SceneImageSettings = DEFAULT_SCENE_IMAGE_SETTINGS
 ): Promise<SceneImagePrompt> {
   const sourceText = visibleSceneText(view)
   if (!sourceText.trim()) throw new Error('There is no visible scene text to make a prompt from.')
@@ -100,13 +133,24 @@ export async function makeSceneImagePrompt(
     {
       system: [
         'Use only the supplied visible scene text to describe the scene for an anime illustration.',
-        'Write a concise visual description and comma-separated tags for scene details only: location, props, action, mood, and lighting.',
-        'Do not generate character count, gender, identity, appearance, clothing, quality, or negative tags. Character appearance is supplied by the game and is not yours to alter.',
+        'Illustrate a candid still from the ongoing story, not a posed character showcase.',
+        'Focus on the last few visible lines as the moment being illustrated; use earlier lines only as context.',
+        'Work out what is happening now and which characters are acting or reacting, and make their action or interaction explicit in the scene tags.',
+        'When Camera style is auto, choose framing that suits the moment: close for an emotional beat, medium for a conversation, or wide for movement or a location reveal. Otherwise, prefer the requested wide, medium, or close framing.',
+        'Add camera-angle tags such as from_above, from_behind, or over_the_shoulder only when the text implies that viewpoint.',
+        "Derive each character's gaze direction or target and expression from the story; do not default to smiling at the viewer.",
+        'Keep the action and the setting cues that matter to the moment visible in the composition.',
+        'Avoid generic pose or viewer-facing tags such as standing, dynamic_pose, looking_at_viewer, or portrait unless the visible text calls for them.',
+        'Write concise comma-separated positive tags for the moment: action, gaze, expression, framing, camera angle, location, props, mood, and lighting.',
+        'Also return comma-separated negativeTags for generic viewer-facing posing, portrait framing, or a simple background only when those conflict with the moment; do not negate anything the text calls for. Use only looking_at_viewer, posing, portrait, and simple_background, or an empty string.',
+        'Do not generate character count, gender, identity, appearance, clothing, or quality tags. Character appearance is supplied by the game and is not yours to alter.',
         'Do not invent details unsupported by the scene. Write tags in lowercase booru style, using underscores for multiword tags, with no alternatives.',
-        'Return non-empty visualDescription and sceneTags strings.'
+        'Return non-empty visualDescription and sceneTags strings, and a negativeTags string.'
       ].join(' '),
       user: [
         `Visible scene text:\n${sourceText}`,
+        `Camera style preference: ${settings.cameraStyle}`,
+        `Extra positive tags to always add:\n${settings.extraPositiveTags.trim() || 'None.'}`,
         `Present characters' game-authored appearance tags (fixed, not to be regenerated):\n${characterTagGroups
           .map((tags) => tags.join(', '))
           .filter(Boolean)
@@ -114,10 +158,11 @@ export async function makeSceneImagePrompt(
       ].join('\n\n'),
       schema: objectSchema(
         'scene_image_prompt',
-        ['visualDescription', 'sceneTags'],
+        ['visualDescription', 'sceneTags', 'negativeTags'],
         {
           visualDescription: { type: 'string' },
-          sceneTags: { type: 'string' }
+          sceneTags: { type: 'string' },
+          negativeTags: { type: 'string' }
         }
       )
     },
@@ -131,9 +176,14 @@ export async function makeSceneImagePrompt(
 
   const characterTags = [...new Set(characterTagGroups.flat())]
   const sceneTags = sceneTagsOf(result.data.sceneTags)
+  const extraTags = extraTagsOf(settings.extraPositiveTags)
+  const positiveTags = new Set([...characterTags, ...sceneTags, ...extraTags])
+  const generatedNegatives = generatedNegativeTagsOf(result.data.negativeTags)
+    .filter((tag) => !positiveTags.has(tag))
   return {
     visualDescription: result.data.visualDescription.trim(),
-    positivePrompt: joinTagGroups([qualityTags, characterTags, sceneTags]),
-    negativePrompt: negativeTags.join(', ')
+    positivePrompt: joinTagGroups([qualityTags, characterTags, sceneTags, extraTags]),
+    negativePrompt: [...qualityNegativeTags, ...generatedNegatives].join(', '),
+    styleLoraStrength: settings.styleLoraStrength
   }
 }
