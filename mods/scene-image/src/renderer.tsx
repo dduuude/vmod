@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { character, invoke, Lightbox, sceneExchangeContext } from '@vx/modkit/renderer'
-import { READER_SPEAKER, characterLoraOf, imageTypeOf } from '@vx/modkit/shared'
+import { READER_SPEAKER, imageTypeOf } from '@vx/modkit/shared'
 import {
   CheckField,
   SelectField,
@@ -24,7 +24,6 @@ import {
 } from '@vx/modkit/renderer'
 import { parseCharacterPresets } from './characterPresets'
 import {
-  mainLoraOf,
   momentCharactersOf,
   momentSummary,
   presetLineOf,
@@ -47,12 +46,6 @@ const selectScene = (view: SceneView | null): SceneView | null => view
 const sceneText = (lines: readonly SceneViewLine[]): string =>
   lines.map(({ text }) => text).join('\n\n')
 
-interface DrawnCharacterLora {
-  name: string
-  weight: number
-  owner: string
-}
-
 /** The ids of the characters the visible moment involves, the latest speaker first. */
 function momentCharIds(view: SceneView | null): string[] {
   if (!view) return []
@@ -68,12 +61,7 @@ const momentReaders: MomentReaders = {
   character: (charId) => {
     const found = character(charId)
     if (!found) return undefined
-    const lora = characterLoraOf(found)
-    return {
-      firstName: found.firstName,
-      baseAppearance: found.baseAppearance,
-      lora: lora ? { name: lora.name, weight: lora.weight } : null
-    }
+    return { firstName: found.firstName, baseAppearance: found.baseAppearance }
   },
   nameOf: (charId) => {
     try {
@@ -145,7 +133,6 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
     settings.extraPositiveTags !== savedSettings.extraPositiveTags ||
     settings.cameraStyle !== savedSettings.cameraStyle ||
     settings.imageQuality !== savedSettings.imageQuality ||
-    settings.useCharacterLora !== savedSettings.useCharacterLora ||
     settings.characterPresets !== savedSettings.characterPresets
 
   const updateSettings = (next: SceneImageSettings): void => {
@@ -264,17 +251,10 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
         }}
         disabled={disabled}
       />
-      <CheckField
-        id="scene-image-character-lora"
-        label="Use the main character's LoRA"
-        checked={settings.useCharacterLora}
-        onChange={(useCharacterLora) => updateSettings({ ...settings, useCharacterLora })}
-        disabled={disabled}
-      />
       <TextField
         id="scene-image-character-presets"
         label="Character presets"
-        hint="For scenes where the game does not share its characters, such as single scenes. One line each: Name: tag, tag | lora=file.safetensors:0.8. Characters the game does share use its own data instead."
+        hint="For scenes where the game does not share its characters, such as single scenes. One line each: Name: tag, tag. Characters the game does share use their own tags instead."
         value={settings.characterPresets}
         onChange={(characterPresets) => updateSettings({ ...settings, characterPresets })}
         multiline
@@ -321,7 +301,6 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   const [renderError, setRenderError] = useState<string | null>(null)
   const [renderStep, setRenderStep] = useState<string | null>(null)
   const [renderNote, setRenderNote] = useState<string | null>(null)
-  const [promptLora, setPromptLora] = useState<DrawnCharacterLora | null>(null)
   const [promptMoment, setPromptMoment] = useState<string | null>(null)
   const [presetLines, setPresetLines] = useState<string[]>([])
   const [renderElapsed, setRenderElapsed] = useState(0)
@@ -349,7 +328,6 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setMakingPrompt(true)
     setPromptError(null)
     setPrompt(null)
-    setPromptLora(null)
     setPromptMoment(null)
     setPresetLines([])
     try {
@@ -370,7 +348,6 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
       setPresetLines(
         moment.filter((one) => one.source === 'game' && one.tags.length > 0).map(presetLineOf)
       )
-      setPromptLora(settingsResult.data.useCharacterLora ? mainLoraOf(moment) : null)
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
@@ -419,8 +396,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         [
           prompt.positivePrompt,
           prompt.negativePrompt,
-          prompt.styleLoraStrength,
-          promptLora ? { name: promptLora.name, weight: promptLora.weight } : null
+          prompt.styleLoraStrength
         ],
         { signal: controller.signal }
       )
@@ -547,9 +523,6 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         {prompt && (
           <p className="scene-image-progress">
             {promptMoment ? `In this moment: ${promptMoment}. ` : ''}
-            {promptLora
-              ? `Character LoRA used: ${promptLora.owner} (${promptLora.name}, weight ${promptLora.weight}).`
-              : 'No character LoRA used.'}
             {prompt.droppedCharacterTags.length > 0
               ? ` Left out because they conflict with the scene: ${prompt.droppedCharacterTags.join(', ')}.`
               : ''}

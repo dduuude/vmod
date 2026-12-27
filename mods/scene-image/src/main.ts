@@ -20,11 +20,6 @@ interface Progress {
   note: string | null
 }
 
-interface CharacterLora {
-  name: string
-  weight: number
-}
-
 type Workflow = Record<string, { class_type: string; inputs: Record<string, unknown> }>
 
 const progressBySender = new Map<number, Progress>()
@@ -146,29 +141,9 @@ async function getSceneImageSettings(): Promise<SceneImageSettings> {
   return settings
 }
 
-function characterLoraOf(value: unknown): CharacterLora | null {
-  if (value === null || value === undefined) return null
-  if (typeof value !== 'object') throw new Error('The character LoRA must be a name and weight.')
-  const lora = value as Record<string, unknown>
-  if (
-    typeof lora.name !== 'string' ||
-    lora.name.trim() === '' ||
-    typeof lora.weight !== 'number' ||
-    !Number.isFinite(lora.weight)
-  ) {
-    throw new Error('The character LoRA must be a name and weight.')
-  }
-  return { name: lora.name, weight: lora.weight }
-}
-
 function errorCodeOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error)) return null
   return typeof error.code === 'string' ? error.code : null
-}
-
-function errorMessageOf(error: unknown): string {
-  if (typeof error !== 'object' || error === null || !('message' in error)) return ''
-  return typeof error.message === 'string' ? error.message : ''
 }
 
 export const invoke = {
@@ -189,8 +164,7 @@ export const invoke = {
     { id, senderId, signal }: InvokeContext,
     positive: unknown,
     negative: unknown,
-    styleLoraStrength: unknown,
-    characterLora: unknown
+    styleLoraStrength: unknown
   ): Promise<Uint8Array> => {
     if (typeof positive !== 'string' || !positive.trim()) {
       throw new Error('A positive prompt is required.')
@@ -201,7 +175,6 @@ export const invoke = {
     if (!isStyleLoraStrength(styleLoraStrength)) {
       throw new Error('The Style LoRA strength must be between 0 and 1.2.')
     }
-    let lora = characterLoraOf(characterLora)
 
     const progress: Progress = { step: null, note: null }
     progressBySender.set(senderId, progress)
@@ -233,7 +206,7 @@ export const invoke = {
               },
               prompts: { positive, negative },
               seed: Math.floor(Math.random() * Number.MAX_SAFE_INTEGER),
-              lora
+              lora: null
             },
             {
               signal,
@@ -244,12 +217,7 @@ export const invoke = {
           )
         } catch (error) {
           const code = errorCodeOf(error)
-          const loraMissing =
-            code === 'COMFY_MODEL_MISSING' && errorMessageOf(error).startsWith('LoRA')
-          if (loraMissing && lora) {
-            lora = null
-            progress.note = "The character's LoRA file is missing, so it was left out."
-          } else if (
+          if (
             quality !== 'fast' &&
             (code === 'COMFY_NODES_MISSING' || code === 'COMFY_MODEL_MISSING')
           ) {
