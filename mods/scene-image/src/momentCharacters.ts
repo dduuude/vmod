@@ -60,6 +60,15 @@ export function momentCharactersOf(
   return found
 }
 
+/**
+ * A line for the Character presets option that gives a single scene what the game gives this
+ * character: her tags and her LoRA.
+ */
+export function presetLineOf(one: MomentCharacter): string {
+  const lora = one.lora ? ` | lora=${one.lora.name}:${one.lora.weight}` : ''
+  return `${one.name}: ${one.tags.join(', ')}${lora}`
+}
+
 /** The LoRA of the first character in the moment who has one. */
 export function mainLoraOf(
   characters: readonly MomentCharacter[]

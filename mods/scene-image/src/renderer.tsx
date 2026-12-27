@@ -27,6 +27,7 @@ import {
   mainLoraOf,
   momentCharactersOf,
   momentSummary,
+  presetLineOf,
   type MomentReaders
 } from './momentCharacters'
 import {
@@ -322,6 +323,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   const [renderNote, setRenderNote] = useState<string | null>(null)
   const [promptLora, setPromptLora] = useState<DrawnCharacterLora | null>(null)
   const [promptMoment, setPromptMoment] = useState<string | null>(null)
+  const [presetLines, setPresetLines] = useState<string[]>([])
   const [renderElapsed, setRenderElapsed] = useState(0)
   const [renderedImage, setRenderedImage] = useState<string | null>(null)
   const renderController = useRef<AbortController | null>(null)
@@ -349,6 +351,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setPrompt(null)
     setPromptLora(null)
     setPromptMoment(null)
+    setPresetLines([])
     try {
       const settingsResult = await invoke<SceneImageSettings>(
         'scene-image',
@@ -364,6 +367,9 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
       const characterTagGroups = moment.map((one) => one.tags).filter((tags) => tags.length > 0)
       setPrompt(await makeSceneImagePrompt(view, characterTagGroups, settingsResult.data))
       setPromptMoment(momentSummary(moment))
+      setPresetLines(
+        moment.filter((one) => one.source === 'game' && one.tags.length > 0).map(presetLineOf)
+      )
       setPromptLora(settingsResult.data.useCharacterLora ? mainLoraOf(moment) : null)
     } catch (error) {
       setPromptError(
@@ -542,12 +548,20 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
           <p className="scene-image-progress">
             {promptMoment ? `In this moment: ${promptMoment}. ` : ''}
             {promptLora
-              ? `Character LoRA used: ${promptLora.owner}.`
+              ? `Character LoRA used: ${promptLora.owner} (${promptLora.name}, weight ${promptLora.weight}).`
               : 'No character LoRA used.'}
             {prompt.droppedCharacterTags.length > 0
               ? ` Left out because they conflict with the scene: ${prompt.droppedCharacterTags.join(', ')}.`
               : ''}
           </p>
+        )}
+        {prompt && presetLines.length > 0 && (
+          <>
+            <p className="scene-image-progress">
+              For single scenes, copy these lines into the mod options under Character presets:
+            </p>
+            <code className="scene-image-preset">{presetLines.join('\n')}</code>
+          </>
         )}
         {prompt && (
           <div className="scene-image-render-actions">
