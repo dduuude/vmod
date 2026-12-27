@@ -7,6 +7,7 @@ import {
   writeAtomicJson,
   type InvokeContext
 } from '@vx/modkit/main'
+import { isCharacterLook, withLook, type CharacterLook } from './characterLooks'
 import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
   isStyleLoraStrength,
@@ -141,6 +142,25 @@ async function getSceneImageSettings(): Promise<SceneImageSettings> {
   return settings
 }
 
+async function getRememberedLooks(): Promise<CharacterLook[]> {
+  const path = join(modDataPath('scene-image'), 'characters.json')
+  const result = await readJsonFile<unknown>(path, {
+    malformed: {
+      code: 'SCENE_IMAGE_CHARACTERS_INVALID',
+      message: 'The remembered characters could not be parsed.'
+    },
+    unreadable: {
+      code: 'SCENE_IMAGE_CHARACTERS_UNREADABLE',
+      message: 'The remembered characters could not be read.'
+    },
+    onMissing: () => ({ looks: [] })
+  })
+  const value = result.kind === 'missing' ? result.value : result.parsed
+  const looks =
+    typeof value === 'object' && value !== null && 'looks' in value ? value.looks : []
+  return Array.isArray(looks) ? looks.filter(isCharacterLook) : []
+}
+
 function errorCodeOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error)) return null
   return typeof error.code === 'string' ? error.code : null
@@ -150,6 +170,23 @@ export const invoke = {
   progress: ({ senderId }: InvokeContext) =>
     progressBySender.get(senderId) ?? { step: null, note: null },
   'get-settings': (_context: InvokeContext) => getSceneImageSettings(),
+  'get-characters': (_context: InvokeContext) => getRememberedLooks(),
+  'remember-characters': async (_context: InvokeContext, value: unknown) => {
+    if (!Array.isArray(value) || !value.every(isCharacterLook)) {
+      throw new Error('The characters to remember are not valid.')
+    }
+    let looks = await getRememberedLooks()
+    for (const look of value) looks = withLook(looks, look)
+    await writeAtomicJson(
+      join(modDataPath('scene-image'), 'characters.json'),
+      { looks },
+      {
+        code: 'SCENE_IMAGE_CHARACTERS_WRITE_FAILED',
+        message: 'The remembered characters could not be saved.'
+      }
+    )
+    return null
+  },
   'save-settings': async (_context: InvokeContext, value: unknown) => {
     const settings = sceneImageSettingsOf(value)
     if (!settings) throw new Error('The submitted Scene Image settings are invalid.')

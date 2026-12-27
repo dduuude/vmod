@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { character, invoke, Lightbox, sceneExchangeContext } from '@vx/modkit/renderer'
-import { READER_SPEAKER, imageTypeOf } from '@vx/modkit/shared'
+import { character, invoke, Lightbox, noNsfwImages, sceneExchangeContext } from '@vx/modkit/renderer'
+import { READER_SPEAKER, customOutfitSlotsIn, imageTypeOf, outfitTagsFor } from '@vx/modkit/shared'
 import {
   CheckField,
   SelectField,
@@ -22,11 +22,10 @@ import {
   type SceneViewLine,
   type ModDetailProps
 } from '@vx/modkit/renderer'
-import { parseCharacterPresets } from './characterPresets'
+import type { CharacterLook, OutfitOption } from './characterLooks'
 import {
   momentCharactersOf,
   momentSummary,
-  presetLineOf,
   type MomentReaders
 } from './momentCharacters'
 import {
@@ -36,7 +35,6 @@ import {
 } from './sceneImagePrompt'
 import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
-  MAX_CHARACTER_PRESETS_LENGTH,
   isCameraStyle,
   isImageQuality,
   type SceneImageSettings
@@ -57,11 +55,35 @@ function momentCharIds(view: SceneView | null): string[] {
   return [...speakers, ...view.present, ...staged]
 }
 
+/** The outfits a game character can wear, her default first. */
+function outfitsOf(found: NonNullable<ReturnType<typeof character>>): OutfitOption[] {
+  const outfits: OutfitOption[] = [
+    { key: 'default', label: 'default', tags: [...found.outfit] },
+    { key: 'pe', label: 'pe', tags: [...outfitTagsFor(found, 'pe')] },
+    { key: 'swim', label: 'swim', tags: [...outfitTagsFor(found, 'swim')] },
+    { key: 'nude', label: 'nude', tags: [...outfitTagsFor(found, 'nude')] }
+  ]
+  for (const slot of customOutfitSlotsIn(Object.keys(found.customOutfits ?? {}))) {
+    const name = found.customOutfits?.[slot]?.name
+    outfits.push({
+      key: slot,
+      label: typeof name === 'string' && name.trim() ? name.toLowerCase().replace(/\s+/g, '') : slot,
+      tags: [...outfitTagsFor(found, slot)]
+    })
+  }
+  return outfits.filter((one) => one.key === 'default' || one.tags.length > 0)
+}
+
 const momentReaders: MomentReaders = {
   character: (charId) => {
     const found = character(charId)
     if (!found) return undefined
-    return { firstName: found.firstName, baseAppearance: found.baseAppearance }
+    return {
+      name: found.firstName,
+      fullName: `${found.firstName} ${found.lastName}`.trim(),
+      appearance: [...found.baseAppearance],
+      outfits: outfitsOf(found)
+    }
   },
   nameOf: (charId) => {
     try {
@@ -126,14 +148,12 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
     }
   }, [])
 
-  const presetProblems = parseCharacterPresets(settings.characterPresets).problems
 
   const dirty =
     settings.styleLoraStrength !== savedSettings.styleLoraStrength ||
     settings.extraPositiveTags !== savedSettings.extraPositiveTags ||
     settings.cameraStyle !== savedSettings.cameraStyle ||
-    settings.imageQuality !== savedSettings.imageQuality ||
-    settings.characterPresets !== savedSettings.characterPresets
+    settings.imageQuality !== savedSettings.imageQuality
 
   const updateSettings = (next: SceneImageSettings): void => {
     setSettings(next)
@@ -251,22 +271,6 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
         }}
         disabled={disabled}
       />
-      <TextField
-        id="scene-image-character-presets"
-        label="Character presets"
-        hint="For scenes where the game does not share its characters, such as single scenes. One line each: Name: tag, tag. Characters the game does share use their own tags instead."
-        value={settings.characterPresets}
-        onChange={(characterPresets) => updateSettings({ ...settings, characterPresets })}
-        multiline
-        rows={6}
-        maxLength={MAX_CHARACTER_PRESETS_LENGTH}
-        disabled={disabled}
-      />
-      {presetProblems.map((problem) => (
-        <p key={problem} className="vu-field-hint" role="status">
-          {problem}
-        </p>
-      ))}
       {(loadError || saveError) && (
         <p className="scene-image-settings-error" role="alert">
           {loadError ?? saveError}
@@ -302,7 +306,6 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   const [renderStep, setRenderStep] = useState<string | null>(null)
   const [renderNote, setRenderNote] = useState<string | null>(null)
   const [promptMoment, setPromptMoment] = useState<string | null>(null)
-  const [presetLines, setPresetLines] = useState<string[]>([])
   const [renderElapsed, setRenderElapsed] = useState(0)
   const [renderedImage, setRenderedImage] = useState<string | null>(null)
   const renderController = useRef<AbortController | null>(null)
@@ -329,7 +332,6 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setPromptError(null)
     setPrompt(null)
     setPromptMoment(null)
-    setPresetLines([])
     try {
       const settingsResult = await invoke<SceneImageSettings>(
         'scene-image',
@@ -337,17 +339,21 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         []
       )
       if (!settingsResult.ok) throw new Error(settingsResult.error.message)
+      const remembered = await invoke<CharacterLook[]>('scene-image', 'get-characters', [])
       const moment = momentCharactersOf(
         momentCharIds(view),
-        parseCharacterPresets(settingsResult.data.characterPresets).presets,
+        remembered.ok ? remembered.data : [],
         momentReaders
       )
-      const characterTagGroups = moment.map((one) => one.tags).filter((tags) => tags.length > 0)
-      setPrompt(await makeSceneImagePrompt(view, characterTagGroups, settingsResult.data))
-      setPromptMoment(momentSummary(moment))
-      setPresetLines(
-        moment.filter((one) => one.source === 'game' && one.tags.length > 0).map(presetLineOf)
+      const looks = moment.flatMap((one) => (one.look ? [one.look] : []))
+      setPrompt(
+        await makeSceneImagePrompt(view, looks, settingsResult.data, !noNsfwImages())
       )
+      setPromptMoment(momentSummary(moment))
+      const fromGame = moment.flatMap((one) => (one.source === 'game' && one.look ? [one.look] : []))
+      if (fromGame.length > 0) {
+        void invoke('scene-image', 'remember-characters', [fromGame]).catch(() => undefined)
+      }
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
@@ -523,18 +529,11 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         {prompt && (
           <p className="scene-image-progress">
             {promptMoment ? `In this moment: ${promptMoment}. ` : ''}
+            {prompt.outfitsUsed.length > 0 ? `Outfits: ${prompt.outfitsUsed.join(', ')}. ` : ''}
             {prompt.droppedCharacterTags.length > 0
-              ? ` Left out because they conflict with the scene: ${prompt.droppedCharacterTags.join(', ')}.`
+              ? `Left out because they conflict with the scene: ${prompt.droppedCharacterTags.join(', ')}.`
               : ''}
           </p>
-        )}
-        {prompt && presetLines.length > 0 && (
-          <>
-            <p className="scene-image-progress">
-              For single scenes, copy these lines into the mod options under Character presets:
-            </p>
-            <code className="scene-image-preset">{presetLines.join('\n')}</code>
-          </>
         )}
         {prompt && (
           <div className="scene-image-render-actions">

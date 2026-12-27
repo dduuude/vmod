@@ -4,6 +4,7 @@ import {
   type SceneView,
   type SceneViewLine
 } from '@vx/modkit/renderer'
+import type { CharacterLook, OutfitOption } from './characterLooks'
 import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
   type SceneImageSettings
@@ -15,10 +16,13 @@ export interface SceneImagePrompt {
   negativePrompt: string
   styleLoraStrength: number
   droppedCharacterTags: string[]
+  outfitsUsed: string[]
 }
 
-const qualityTags = ['masterpiece', 'best quality', 'very aesthetic'] as const
+const qualityTags = ['masterpiece', 'best quality', 'very aesthetic', 'game_cg'] as const
 const qualityNegativeTags = ['worst quality', 'bad quality', 'lowres', 'backlighting'] as const
+// Keeps the picture steady and eye-level, like a visual novel's event art, not a dynamic illustration.
+const styleNegativeTags = ['dynamic_pose', 'dynamic_angle', 'foreshortening'] as const
 const generatedNegativeTags = new Set([
   'looking_at_viewer',
   'posing',
@@ -63,6 +67,7 @@ interface GeneratedSceneDescription {
   visualDescription: string
   sceneTags: string
   negativeTags: string
+  outfits: string
 }
 
 const tagAliases = new Map([
@@ -75,6 +80,9 @@ const tagAliases = new Map([
 ])
 
 // Attitude and showcase tags from a character's game tags that fight a candid moment.
+// A tag in her appearance that names clothes, left out when she wears something other than her default.
+const clothingTag =
+  /shirt|blouse|skirt|(^|_)top$|dress|uniform|shorts|pants|jeans|jacket|coat|hoodie|sweater|cardigan|bra$|panties|swimsuit|bikini|leotard|bodysuit|lingerie|heels|boots|shoes|socks|thighhighs|stockings|pantyhose|clothes|clothing|outfit|cleavage/
 const showcaseTags = new Set([
   'seductive',
   'seductive_smile',
@@ -97,7 +105,9 @@ function isGeneratedSceneDescription(value: unknown): value is GeneratedSceneDes
     typeof value.sceneTags === 'string' &&
     value.sceneTags.trim() !== '' &&
     'negativeTags' in value &&
-    typeof value.negativeTags === 'string'
+    typeof value.negativeTags === 'string' &&
+    'outfits' in value &&
+    typeof value.outfits === 'string'
   )
 }
 
@@ -136,15 +146,42 @@ function generatedNegativeTagsOf(text: string): string[] {
   )]
 }
 
-/** One character's tags without the attitude tags that would turn a candid moment into a pose. */
-function characterTagsFor(tags: readonly string[]): { kept: string[]; dropped: string[] } {
+/** One character's tags for the outfit she wears now, minus the attitude tags that would turn a candid moment into a pose. */
+function characterTagsFor(
+  look: CharacterLook,
+  outfit: OutfitOption
+): { kept: string[]; dropped: string[] } {
   const kept: string[] = []
   const dropped: string[] = []
-  for (const tag of tags) {
+  const changed = outfit.key !== 'default'
+  for (const tag of look.appearance) {
     const key = tag.trim().toLowerCase().replace(/\s+/g, '_')
-    ;(showcaseTags.has(key) ? dropped : kept).push(tag)
+    ;(showcaseTags.has(key) || (changed && clothingTag.test(key)) ? dropped : kept).push(tag)
   }
-  return { kept, dropped }
+  return { kept: [...kept, ...outfit.tags], dropped }
+}
+
+function normalName(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** The outfit the model chose for each character; her default where it chose none or an unknown one. */
+function outfitChoicesOf(
+  text: string,
+  looks: readonly CharacterLook[],
+  options: (look: CharacterLook) => readonly OutfitOption[]
+): OutfitOption[] {
+  const chosen = new Map<string, string>()
+  for (const line of text.split(/\r?\n/)) {
+    const colon = line.indexOf(':')
+    if (colon === -1) continue
+    chosen.set(normalName(line.slice(0, colon)), normalName(line.slice(colon + 1)))
+  }
+  return looks.map((look) => {
+    const choices = options(look)
+    const label = chosen.get(normalName(look.name)) ?? chosen.get(normalName(look.fullName))
+    return choices.find((one) => normalName(one.label) === label) ?? choices[0]
+  })
 }
 
 function joinTagGroups(groups: readonly (readonly string[])[]): string {
@@ -156,9 +193,14 @@ function joinTagGroups(groups: readonly (readonly string[])[]): string {
 
 export async function makeSceneImagePrompt(
   view: SceneView | null,
-  characterTagGroups: readonly (readonly string[])[] = [],
-  settings: SceneImageSettings = DEFAULT_SCENE_IMAGE_SETTINGS
+  looks: readonly CharacterLook[] = [],
+  settings: SceneImageSettings = DEFAULT_SCENE_IMAGE_SETTINGS,
+  allowNude = true
 ): Promise<SceneImagePrompt> {
+  const optionsOf = (look: CharacterLook): readonly OutfitOption[] => {
+    const options = look.outfits.filter((one) => allowNude || one.key !== 'nude')
+    return options.length > 0 ? options : [{ key: 'default', label: 'default', tags: [] }]
+  }
   const sourceText = visibleSceneText(view)
   if (!sourceText.trim()) throw new Error('There is no visible scene text to make a prompt from.')
 
@@ -167,7 +209,7 @@ export async function makeSceneImagePrompt(
     {
       system: [
         'Use only the supplied visible scene text to describe the scene for an anime illustration.',
-        'Illustrate a candid still from the ongoing story, not a posed character showcase.',
+        'Illustrate a candid still from the ongoing story, not a posed character showcase, composed like a visual novel event picture: steady, eye-level framing with the characters staged naturally in the setting and no exaggerated perspective.',
         'Focus on the last few visible lines as the moment being illustrated; use earlier lines only as context.',
         'Work out what is happening now and which characters are acting or reacting, and make their action or interaction explicit in the scene tags.',
         'When Camera style is auto, choose framing that suits the moment: close for an emotional beat, medium for a conversation, or wide for movement or a location reveal. Otherwise, prefer the requested wide, medium, or close framing.',
@@ -175,27 +217,32 @@ export async function makeSceneImagePrompt(
         "For every character who is drawn, give one posture tag that matches the text, and a gaze and an expression from the story; do not default to smiling at the viewer. Never use sitting, kneeling or lying unless the text says so.",
         'Keep the action and the setting cues that matter to the moment visible in the composition, and keep the list focused: about twelve to eighteen scene tags, most important first.',
         'Avoid viewer-facing tags such as dynamic_pose, looking_at_viewer, or portrait unless the visible text calls for them.',
-        'Clothing: add clothing tags only for what the visible text states (for example school_uniform); never invent clothes.',
+        "Outfits: each character's outfit tags are added for you, so never repeat them. Choose one outfit name per character from her list: pe only for gym or sports class, swim only at a pool or beach or when the text puts her in swimwear, nude only when the text clearly shows her undressed, a custom outfit only when the text fits its name, and default otherwise or when unsure. Return outfits as one line per character, written Name: outfit. Add clothing tags only for extra items the text states, such as a towel or a coat; never invent clothes.",
         'Return negativeTags as comma-separated tags for generic viewer-facing posing, portrait framing, or a simple background only when those conflict with the moment; do not negate anything the text calls for. Use only looking_at_viewer, posing, portrait, and simple_background, or an empty string.',
         'Do not generate character count, gender, identity, or quality tags. Do not invent details unsupported by the scene. Write tags in lowercase booru style, using underscores for multiword tags, with no alternatives.',
-        'Return non-empty visualDescription and sceneTags strings, and a negativeTags string.'
+        'Return non-empty visualDescription and sceneTags strings, a negativeTags string and an outfits string.'
       ].join(' '),
       user: [
         `Visible scene text:\n${sourceText}`,
         `Camera style preference: ${settings.cameraStyle}`,
         `Extra positive tags to always add:\n${settings.extraPositiveTags.trim() || 'None.'}`,
-        `Characters' appearance tags (already in the prompt; do not repeat them):\n${characterTagGroups
-          .map((tags) => tags.join(', '))
-          .filter(Boolean)
-          .join('\n') || 'No character appearance tags are available.'}`
+        `Characters' outfits to choose from (their appearance tags are already in the prompt):\n${looks
+          .map(
+            (look) =>
+              `${look.name}: ${optionsOf(look)
+                .map((one) => (one.tags.length > 0 ? `${one.label} (${one.tags.join(', ')})` : one.label))
+                .join(' | ')}`
+          )
+          .join('\n') || 'No characters are known.'}`
       ].join('\n\n'),
       schema: objectSchema(
         'scene_image_prompt',
-        ['visualDescription', 'sceneTags', 'negativeTags'],
+        ['visualDescription', 'sceneTags', 'negativeTags', 'outfits'],
         {
           visualDescription: { type: 'string' },
           sceneTags: { type: 'string' },
-          negativeTags: { type: 'string' }
+          negativeTags: { type: 'string' },
+          outfits: { type: 'string' }
         }
       )
     },
@@ -209,13 +256,20 @@ export async function makeSceneImagePrompt(
 
   const characterTags: string[] = []
   const droppedCharacterTags: string[] = []
-  for (const group of characterTagGroups) {
-    const { kept, dropped } = characterTagsFor(group)
+  const outfitsUsed: string[] = []
+  const outfitChoices = outfitChoicesOf(result.data.outfits, looks, optionsOf)
+  looks.forEach((look, index) => {
+    const outfit = outfitChoices[index]
+    if (!outfit) return
+    const { kept, dropped } = characterTagsFor(look, outfit)
     characterTags.push(...kept)
     droppedCharacterTags.push(...dropped)
-  }
+    if (look.outfits.length > 1) outfitsUsed.push(`${look.name}: ${outfit.label}`)
+  })
   const keptCharacterTags = [...new Set(characterTags)]
-  const sceneTags = sceneTagsOf(result.data.sceneTags)
+  const sceneTags = sceneTagsOf(result.data.sceneTags).filter(
+    (tag) => !keptCharacterTags.includes(tag)
+  )
   const extraTags = extraTagsOf(settings.extraPositiveTags)
   const positiveTags = new Set([...keptCharacterTags, ...sceneTags, ...extraTags])
   const generatedNegatives = generatedNegativeTagsOf(result.data.negativeTags)
@@ -223,8 +277,13 @@ export async function makeSceneImagePrompt(
   return {
     visualDescription: result.data.visualDescription.trim(),
     positivePrompt: joinTagGroups([qualityTags, keptCharacterTags, sceneTags, extraTags]),
-    negativePrompt: [...qualityNegativeTags, ...generatedNegatives].join(', '),
+    negativePrompt: [
+      ...qualityNegativeTags,
+      ...generatedNegatives,
+      ...styleNegativeTags.filter((tag) => !positiveTags.has(tag))
+    ].join(', '),
     styleLoraStrength: settings.styleLoraStrength,
-    droppedCharacterTags: [...new Set(droppedCharacterTags)]
+    droppedCharacterTags: [...new Set(droppedCharacterTags)],
+    outfitsUsed
   }
 }
