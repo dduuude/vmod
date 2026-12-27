@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { character, invoke, Lightbox, noNsfwImages, sceneExchangeContext } from '@vx/modkit/renderer'
+import { character, invoke, Lightbox, noNsfwImages, rosterIds, sceneExchangeContext } from '@vx/modkit/renderer'
 import { READER_SPEAKER, customOutfitSlotsIn, imageTypeOf, outfitTagsFor } from '@vx/modkit/shared'
 import {
   CheckField,
@@ -74,16 +74,19 @@ function outfitsOf(found: NonNullable<ReturnType<typeof character>>): OutfitOpti
   return outfits.filter((one) => one.key === 'default' || one.tags.length > 0)
 }
 
+function lookOf(found: NonNullable<ReturnType<typeof character>>): CharacterLook {
+  return {
+    name: found.firstName,
+    fullName: `${found.firstName} ${found.lastName}`.trim(),
+    appearance: [...found.baseAppearance],
+    outfits: outfitsOf(found)
+  }
+}
+
 const momentReaders: MomentReaders = {
   character: (charId) => {
     const found = character(charId)
-    if (!found) return undefined
-    return {
-      name: found.firstName,
-      fullName: `${found.firstName} ${found.lastName}`.trim(),
-      appearance: [...found.baseAppearance],
-      outfits: outfitsOf(found)
-    }
+    return found ? lookOf(found) : undefined
   },
   nameOf: (charId) => {
     try {
@@ -94,8 +97,34 @@ const momentReaders: MomentReaders = {
   }
 }
 
+let rememberedRoster = ''
+
+/** Saves the looks of the whole roster, so a created scene can find any of them by name. */
+function rememberRoster(): void {
+  const ids = rosterIds({ alumni: true })
+  const key = ids.join(',')
+  if (ids.length === 0 || key === rememberedRoster) return
+  const looks = ids.flatMap((charId) => {
+    const found = character(charId)
+    return found ? [lookOf(found)] : []
+  })
+  if (looks.length === 0) return
+  rememberedRoster = key
+  void invoke('scene-image', 'remember-characters', [looks])
+    .then((result) => {
+      if (!result.ok) rememberedRoster = ''
+    })
+    .catch(() => {
+      rememberedRoster = ''
+    })
+}
+
 function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
   const view = useScene(selectScene)
+
+  useEffect(() => {
+    if (visible) rememberRoster()
+  }, [visible])
 
   return (
     <Seat

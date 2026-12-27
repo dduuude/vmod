@@ -52,7 +52,7 @@ export function momentSummary(characters: readonly MomentCharacter[]): string {
   return characters
     .map((one) => {
       if (one.source === 'none') {
-        return `${one.name} (not known yet; make an image in a normal scene with her once)`
+        return `${one.name} (not known yet; open any scene in a normal game once)`
       }
       return `${one.name} (${one.source === 'game' ? 'from the game' : 'remembered'})`
     })
