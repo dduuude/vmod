@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { character, invoke, Lightbox } from '@vx/modkit/renderer'
-import { characterLoraOf, imageTypeOf } from '@vx/modkit/shared'
+import { READER_SPEAKER, characterLoraOf, imageTypeOf, type Character } from '@vx/modkit/shared'
 import {
   CheckField,
   SelectField,
@@ -45,21 +45,43 @@ interface DrawnCharacterLora {
 }
 
 /**
- * The LoRA of the character the moment is about: the latest speaker among the visible lines who
- * is on stage and has one, otherwise the first character on stage who has one.
+ * The characters the visible moment involves, the latest speaker first: whoever speaks in the
+ * visible lines, then whoever is on stage, whether or not they have since left the cast.
  */
-function mainCharacterLora(view: SceneView | null): DrawnCharacterLora | null {
-  if (!view) return null
+function momentCharacters(view: SceneView | null): Character[] {
+  if (!view) return []
   const speakers = visibleSceneLines(view)
     .map(({ speaker }) => speaker)
     .reverse()
-    .filter((speaker) => view.present.includes(speaker))
-  for (const charId of new Set([...speakers, ...view.present])) {
-    const found = character(charId)
-    const lora = found ? characterLoraOf(found) : null
-    if (found && lora) return { name: lora.name, weight: lora.weight, owner: found.firstName }
+    .filter((speaker) => speaker !== '' && speaker !== READER_SPEAKER)
+  const staged = view.stage.filter((charId): charId is string => charId !== null)
+  const found: Character[] = []
+  for (const charId of new Set([...speakers, ...view.present, ...staged])) {
+    const one = character(charId)
+    if (one) found.push(one)
+  }
+  return found
+}
+
+/** The LoRA of the first character in the moment who has one. */
+function mainCharacterLora(characters: readonly Character[]): DrawnCharacterLora | null {
+  for (const one of characters) {
+    const lora = characterLoraOf(one)
+    if (lora) return { name: lora.name, weight: lora.weight, owner: one.firstName }
   }
   return null
+}
+
+/** One line saying who the moment involves and what the mod found for each of them. */
+function momentSummary(characters: readonly Character[]): string {
+  if (characters.length === 0) return 'No known characters were found in this moment.'
+  return characters
+    .map((one) => {
+      const tags = one.baseAppearance.length > 0 ? 'appearance tags' : 'no appearance tags'
+      const lora = characterLoraOf(one) ? 'LoRA' : 'no LoRA'
+      return `${one.firstName} (${tags}, ${lora})`
+    })
+    .join('; ')
 }
 
 function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
@@ -281,6 +303,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   const [renderStep, setRenderStep] = useState<string | null>(null)
   const [renderNote, setRenderNote] = useState<string | null>(null)
   const [promptLora, setPromptLora] = useState<DrawnCharacterLora | null>(null)
+  const [promptMoment, setPromptMoment] = useState<string | null>(null)
   const [renderElapsed, setRenderElapsed] = useState(0)
   const [renderedImage, setRenderedImage] = useState<string | null>(null)
   const renderController = useRef<AbortController | null>(null)
@@ -307,6 +330,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     setPromptError(null)
     setPrompt(null)
     setPromptLora(null)
+    setPromptMoment(null)
     try {
       const settingsResult = await invoke<SceneImageSettings>(
         'scene-image',
@@ -314,11 +338,11 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         []
       )
       if (!settingsResult.ok) throw new Error(settingsResult.error.message)
-      const characterTagGroups = (view?.present ?? [])
-        .map((charId) => character(charId)?.baseAppearance)
-        .filter((tags): tags is string[] => tags !== undefined)
+      const moment = momentCharacters(view)
+      const characterTagGroups = moment.map((one) => one.baseAppearance)
       setPrompt(await makeSceneImagePrompt(view, characterTagGroups, settingsResult.data))
-      setPromptLora(settingsResult.data.useCharacterLora ? mainCharacterLora(view) : null)
+      setPromptMoment(momentSummary(moment))
+      setPromptLora(settingsResult.data.useCharacterLora ? mainCharacterLora(moment) : null)
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
@@ -494,9 +518,10 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         )}
         {prompt && (
           <p className="scene-image-progress">
+            {promptMoment ? `In this moment: ${promptMoment}. ` : ''}
             {promptLora
-              ? `Character LoRA: ${promptLora.owner}`
-              : 'No character LoRA for this moment.'}
+              ? `Character LoRA used: ${promptLora.owner}.`
+              : 'No character LoRA used.'}
           </p>
         )}
         {prompt && (
