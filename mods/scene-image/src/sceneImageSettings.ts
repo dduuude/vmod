@@ -7,14 +7,18 @@ export interface SceneImageSettings {
   cameraStyle: CameraStyle
   imageQuality: ImageQuality
   useCharacterLora: boolean
+  characterPresets: string
 }
+
+export const MAX_CHARACTER_PRESETS_LENGTH = 20000
 
 export const DEFAULT_SCENE_IMAGE_SETTINGS: SceneImageSettings = {
   styleLoraStrength: 1,
   extraPositiveTags: '',
   cameraStyle: 'auto',
   imageQuality: 'faces',
-  useCharacterLora: true
+  useCharacterLora: true,
+  characterPresets: ''
 }
 
 export function isCameraStyle(value: unknown): value is CameraStyle {
@@ -45,7 +49,9 @@ export function sceneImageSettingsOf(value: unknown): SceneImageSettings | null 
     typeof merged.extraPositiveTags === 'string' &&
     isCameraStyle(merged.cameraStyle) &&
     isImageQuality(merged.imageQuality) &&
-    typeof merged.useCharacterLora === 'boolean'
+    typeof merged.useCharacterLora === 'boolean' &&
+    typeof merged.characterPresets === 'string' &&
+    merged.characterPresets.length <= MAX_CHARACTER_PRESETS_LENGTH
   )
     ? merged
     : null

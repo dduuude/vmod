@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { character, invoke, Lightbox } from '@vx/modkit/renderer'
-import { READER_SPEAKER, characterLoraOf, imageTypeOf, type Character } from '@vx/modkit/shared'
+import { character, invoke, Lightbox, sceneExchangeContext } from '@vx/modkit/renderer'
+import { READER_SPEAKER, characterLoraOf, imageTypeOf } from '@vx/modkit/shared'
 import {
   CheckField,
   SelectField,
@@ -22,6 +22,13 @@ import {
   type SceneViewLine,
   type ModDetailProps
 } from '@vx/modkit/renderer'
+import { parseCharacterPresets } from './characterPresets'
+import {
+  mainLoraOf,
+  momentCharactersOf,
+  momentSummary,
+  type MomentReaders
+} from './momentCharacters'
 import {
   makeSceneImagePrompt,
   visibleSceneLines,
@@ -29,6 +36,7 @@ import {
 } from './sceneImagePrompt'
 import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
+  MAX_CHARACTER_PRESETS_LENGTH,
   isCameraStyle,
   isImageQuality,
   type SceneImageSettings
@@ -44,44 +52,35 @@ interface DrawnCharacterLora {
   owner: string
 }
 
-/**
- * The characters the visible moment involves, the latest speaker first: whoever speaks in the
- * visible lines, then whoever is on stage, whether or not they have since left the cast.
- */
-function momentCharacters(view: SceneView | null): Character[] {
+/** The ids of the characters the visible moment involves, the latest speaker first. */
+function momentCharIds(view: SceneView | null): string[] {
   if (!view) return []
   const speakers = visibleSceneLines(view)
     .map(({ speaker }) => speaker)
     .reverse()
     .filter((speaker) => speaker !== '' && speaker !== READER_SPEAKER)
   const staged = view.stage.filter((charId): charId is string => charId !== null)
-  const found: Character[] = []
-  for (const charId of new Set([...speakers, ...view.present, ...staged])) {
-    const one = character(charId)
-    if (one) found.push(one)
-  }
-  return found
+  return [...speakers, ...view.present, ...staged]
 }
 
-/** The LoRA of the first character in the moment who has one. */
-function mainCharacterLora(characters: readonly Character[]): DrawnCharacterLora | null {
-  for (const one of characters) {
-    const lora = characterLoraOf(one)
-    if (lora) return { name: lora.name, weight: lora.weight, owner: one.firstName }
+const momentReaders: MomentReaders = {
+  character: (charId) => {
+    const found = character(charId)
+    if (!found) return undefined
+    const lora = characterLoraOf(found)
+    return {
+      firstName: found.firstName,
+      baseAppearance: found.baseAppearance,
+      lora: lora ? { name: lora.name, weight: lora.weight } : null
+    }
+  },
+  nameOf: (charId) => {
+    try {
+      return sceneExchangeContext().people.find((person) => person.id === charId)?.profile
+    } catch {
+      return undefined
+    }
   }
-  return null
-}
-
-/** One line saying who the moment involves and what the mod found for each of them. */
-function momentSummary(characters: readonly Character[]): string {
-  if (characters.length === 0) return 'No known characters were found in this moment.'
-  return characters
-    .map((one) => {
-      const tags = one.baseAppearance.length > 0 ? 'appearance tags' : 'no appearance tags'
-      const lora = characterLoraOf(one) ? 'LoRA' : 'no LoRA'
-      return `${one.firstName} (${tags}, ${lora})`
-    })
-    .join('; ')
 }
 
 function SceneImageSeat({ Seat, visible, open }: SceneSeatProps): JSX.Element {
@@ -138,12 +137,15 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
     }
   }, [])
 
+  const presetProblems = parseCharacterPresets(settings.characterPresets).problems
+
   const dirty =
     settings.styleLoraStrength !== savedSettings.styleLoraStrength ||
     settings.extraPositiveTags !== savedSettings.extraPositiveTags ||
     settings.cameraStyle !== savedSettings.cameraStyle ||
     settings.imageQuality !== savedSettings.imageQuality ||
-    settings.useCharacterLora !== savedSettings.useCharacterLora
+    settings.useCharacterLora !== savedSettings.useCharacterLora ||
+    settings.characterPresets !== savedSettings.characterPresets
 
   const updateSettings = (next: SceneImageSettings): void => {
     setSettings(next)
@@ -268,6 +270,22 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
         onChange={(useCharacterLora) => updateSettings({ ...settings, useCharacterLora })}
         disabled={disabled}
       />
+      <TextField
+        id="scene-image-character-presets"
+        label="Character presets"
+        hint="For scenes where the game does not share its characters, such as single scenes. One line each: Name: tag, tag | lora=file.safetensors:0.8. Characters the game does share use its own data instead."
+        value={settings.characterPresets}
+        onChange={(characterPresets) => updateSettings({ ...settings, characterPresets })}
+        multiline
+        rows={6}
+        maxLength={MAX_CHARACTER_PRESETS_LENGTH}
+        disabled={disabled}
+      />
+      {presetProblems.map((problem) => (
+        <p key={problem} className="vu-field-hint" role="status">
+          {problem}
+        </p>
+      ))}
       {(loadError || saveError) && (
         <p className="scene-image-settings-error" role="alert">
           {loadError ?? saveError}
@@ -338,11 +356,15 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         []
       )
       if (!settingsResult.ok) throw new Error(settingsResult.error.message)
-      const moment = momentCharacters(view)
-      const characterTagGroups = moment.map((one) => one.baseAppearance)
+      const moment = momentCharactersOf(
+        momentCharIds(view),
+        parseCharacterPresets(settingsResult.data.characterPresets).presets,
+        momentReaders
+      )
+      const characterTagGroups = moment.map((one) => one.tags).filter((tags) => tags.length > 0)
       setPrompt(await makeSceneImagePrompt(view, characterTagGroups, settingsResult.data))
       setPromptMoment(momentSummary(moment))
-      setPromptLora(settingsResult.data.useCharacterLora ? mainCharacterLora(moment) : null)
+      setPromptLora(settingsResult.data.useCharacterLora ? mainLoraOf(moment) : null)
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
