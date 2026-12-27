@@ -223,10 +223,11 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
       <SelectField
         id="scene-image-quality"
         label="Image quality"
-        hint="High adds the game's upscale, a second pass and a face fixer. It looks better and takes noticeably longer."
+        hint="Faces fixed adds the game's face fixer to a normal render and costs a few seconds. High also upscales the whole image and takes much longer."
         value={settings.imageQuality}
         options={[
           { value: 'fast', label: 'Fast' },
+          { value: 'faces', label: 'Faces fixed' },
           { value: 'high', label: 'High' }
         ]}
         onChange={(imageQuality) => {

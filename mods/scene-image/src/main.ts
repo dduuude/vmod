@@ -11,6 +11,7 @@ import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
   isStyleLoraStrength,
   sceneImageSettingsOf,
+  type ImageQuality,
   type SceneImageSettings
 } from './sceneImageSettings'
 
@@ -37,42 +38,14 @@ const refineSettings = {
 } as const
 
 /**
- * Adds the game's own detail passes after the first render: an anime upscale shrunk back to
- * about one and a half times the first size, a light second pass over it, and a face fixer.
+ * Adds the game's own detail passes after the first render. Faces fixes the faces on the render
+ * as it is; high first upscales the image with an anime upscaler, shrinks it back to about one and
+ * a half times the first size and runs a light second pass over it, then fixes the faces.
  */
-function addQualityPass(workflow: Workflow): void {
-  workflow['17'] = {
-    class_type: 'UpscaleModelLoader',
-    inputs: { model_name: 'RealESRGAN_x4plus_anime_6B.pth' }
-  }
-  workflow['16'] = {
-    class_type: 'ImageUpscaleWithModel',
-    inputs: { upscale_model: ['17', 0], image: ['8', 0] }
-  }
-  workflow['19'] = {
-    class_type: 'ImageScaleBy',
-    inputs: { image: ['16', 0], upscale_method: 'nearest-exact', scale_by: 0.35 }
-  }
-  workflow['25'] = {
-    class_type: 'VAEEncode',
-    inputs: { pixels: ['19', 0], vae: ['1', 2] }
-  }
-  workflow['23'] = {
-    class_type: 'KSampler',
-    inputs: {
-      model: ['100', 0],
-      positive: ['4', 0],
-      negative: ['5', 0],
-      latent_image: ['25', 0],
-      seed: ['14', 0],
-      ...refineSettings,
-      denoise: 0.3
-    }
-  }
-  workflow['26'] = {
-    class_type: 'VAEDecode',
-    inputs: { samples: ['23', 0], vae: ['1', 2] }
-  }
+function addQualityPass(workflow: Workflow, quality: ImageQuality): void {
+  if (quality === 'fast') return
+  const fixerImage: [string, number] = quality === 'high' ? ['26', 0] : ['8', 0]
+  if (quality === 'high') addUpscalePass(workflow)
   workflow['33'] = {
     class_type: 'UltralyticsDetectorProvider',
     inputs: { model_name: 'segm/Anzhc%20Face%20seg%20640%20v2%20y8n.pt' }
@@ -80,7 +53,7 @@ function addQualityPass(workflow: Workflow): void {
   workflow['20'] = {
     class_type: 'FaceDetailer',
     inputs: {
-      image: ['26', 0],
+      image: fixerImage,
       model: ['100', 0],
       clip: ['100', 1],
       vae: ['1', 2],
@@ -116,6 +89,41 @@ function addQualityPass(workflow: Workflow): void {
     }
   }
   workflow['41'].inputs.images = ['20', 0]
+}
+
+function addUpscalePass(workflow: Workflow): void {
+  workflow['17'] = {
+    class_type: 'UpscaleModelLoader',
+    inputs: { model_name: 'RealESRGAN_x4plus_anime_6B.pth' }
+  }
+  workflow['16'] = {
+    class_type: 'ImageUpscaleWithModel',
+    inputs: { upscale_model: ['17', 0], image: ['8', 0] }
+  }
+  workflow['19'] = {
+    class_type: 'ImageScaleBy',
+    inputs: { image: ['16', 0], upscale_method: 'nearest-exact', scale_by: 0.35 }
+  }
+  workflow['25'] = {
+    class_type: 'VAEEncode',
+    inputs: { pixels: ['19', 0], vae: ['1', 2] }
+  }
+  workflow['23'] = {
+    class_type: 'KSampler',
+    inputs: {
+      model: ['100', 0],
+      positive: ['4', 0],
+      negative: ['5', 0],
+      latent_image: ['25', 0],
+      seed: ['14', 0],
+      ...refineSettings,
+      denoise: 0.3
+    }
+  }
+  workflow['26'] = {
+    class_type: 'VAEDecode',
+    inputs: { samples: ['23', 0], vae: ['1', 2] }
+  }
 }
 
 async function getSceneImageSettings(): Promise<SceneImageSettings> {
@@ -198,7 +206,7 @@ export const invoke = {
     const progress: Progress = { step: null, note: null }
     progressBySender.set(senderId, progress)
     try {
-      let high = (await getSceneImageSettings()).imageQuality === 'high'
+      let quality = (await getSceneImageSettings()).imageQuality
       const template = await readFile(workflowPath, 'utf8')
 
       for (;;) {
@@ -209,7 +217,7 @@ export const invoke = {
         }
         styleLora.inputs.strength_model = styleLoraStrength
         styleLora.inputs.strength_clip = styleLoraStrength
-        if (high) addQualityPass(workflow)
+        addQualityPass(workflow, quality)
 
         try {
           return await renderComfyImage(
@@ -242,12 +250,12 @@ export const invoke = {
             lora = null
             progress.note = "The character's LoRA file is missing, so it was left out."
           } else if (
-            high &&
+            quality !== 'fast' &&
             (code === 'COMFY_NODES_MISSING' || code === 'COMFY_MODEL_MISSING')
           ) {
-            high = false
+            quality = 'fast'
             progress.note =
-              'High quality needs ComfyUI nodes or models this install lacks, so Fast was used.'
+              'The face fixer needs ComfyUI nodes or models this install lacks, so Fast was used.'
           } else {
             throw error
           }

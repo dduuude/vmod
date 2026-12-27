@@ -1,5 +1,5 @@
 export type CameraStyle = 'auto' | 'wide' | 'medium' | 'close'
-export type ImageQuality = 'fast' | 'high'
+export type ImageQuality = 'fast' | 'faces' | 'high'
 
 export interface SceneImageSettings {
   styleLoraStrength: number
@@ -13,7 +13,7 @@ export const DEFAULT_SCENE_IMAGE_SETTINGS: SceneImageSettings = {
   styleLoraStrength: 1,
   extraPositiveTags: '',
   cameraStyle: 'auto',
-  imageQuality: 'fast',
+  imageQuality: 'faces',
   useCharacterLora: true
 }
 
@@ -22,7 +22,7 @@ export function isCameraStyle(value: unknown): value is CameraStyle {
 }
 
 export function isImageQuality(value: unknown): value is ImageQuality {
-  return value === 'fast' || value === 'high'
+  return value === 'fast' || value === 'faces' || value === 'high'
 }
 
 export function isStyleLoraStrength(value: unknown): value is number {
