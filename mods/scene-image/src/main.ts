@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readdir, readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   modDataPath,
   readJsonFile,
@@ -8,6 +8,7 @@ import {
   type InvokeContext
 } from '@vx/modkit/main'
 import { isCharacterLook, withLook, type CharacterLook } from './characterLooks'
+import { lookOfCharacter } from './looks'
 import {
   DEFAULT_SCENE_IMAGE_SETTINGS,
   isStyleLoraStrength,
@@ -161,6 +162,53 @@ async function getRememberedLooks(): Promise<CharacterLook[]> {
   return Array.isArray(looks) ? looks.filter(isCharacterLook) : []
 }
 
+const MAX_GAME_CHARACTERS = 400
+
+/**
+ * The looks of every character the game keeps on disk: the player's own under data/characters and
+ * the shipped cast beside the app, where an edited copy under data wins. Anything unreadable is
+ * left out, so a layout this does not know yields no characters and nothing else breaks.
+ */
+async function getGameLooks(): Promise<CharacterLook[]> {
+  try {
+    const dataDir = dirname(dirname(modDataPath('scene-image')))
+    const resources = (process as { resourcesPath?: string }).resourcesPath
+    const roots = [
+      join(dataDir, 'characters'),
+      ...(resources ? [join(resources, 'assets', 'characters')] : []),
+      join(dirname(dataDir), 'assets', 'characters')
+    ]
+    const files = new Map<string, string>()
+    for (const root of roots) {
+      let ids: string[]
+      try {
+        ids = await readdir(root)
+      } catch {
+        continue
+      }
+      for (const id of ids) {
+        if (!files.has(id) && /^[A-Za-z0-9_-]+$/.test(id)) {
+          files.set(id, join(root, id, 'character.json'))
+        }
+      }
+    }
+    const looks: CharacterLook[] = []
+    for (const [id, file] of [...files].slice(0, MAX_GAME_CHARACTERS)) {
+      try {
+        const record: unknown = JSON.parse(await readFile(file, 'utf8'))
+        if (typeof record !== 'object' || record === null) continue
+        const look = lookOfCharacter(record, id)
+        if (look && isCharacterLook(look)) looks.push(look)
+      } catch {
+        // A folder with no readable character.json is not a character.
+      }
+    }
+    return looks
+  } catch {
+    return []
+  }
+}
+
 function errorCodeOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error)) return null
   return typeof error.code === 'string' ? error.code : null
@@ -170,7 +218,11 @@ export const invoke = {
   progress: ({ senderId }: InvokeContext) =>
     progressBySender.get(senderId) ?? { step: null, note: null },
   'get-settings': (_context: InvokeContext) => getSceneImageSettings(),
-  'get-characters': (_context: InvokeContext) => getRememberedLooks(),
+  'get-characters': async (_context: InvokeContext) => {
+    let looks = await getGameLooks()
+    for (const look of await getRememberedLooks()) looks = withLook(looks, look)
+    return looks
+  },
   'remember-characters': async (_context: InvokeContext, value: unknown) => {
     if (!Array.isArray(value) || !value.every(isCharacterLook)) {
       throw new Error('The characters to remember are not valid.')

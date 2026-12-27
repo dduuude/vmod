@@ -7,6 +7,8 @@ export interface OutfitOption {
 
 /** What the game draws a character from: her appearance tags and the outfits she can wear. */
 export interface CharacterLook {
+  /** The game's id for her, where it is known. */
+  charId?: string
   name: string
   fullName: string
   appearance: string[]
@@ -14,7 +16,7 @@ export interface CharacterLook {
   outfits: OutfitOption[]
 }
 
-export const MAX_REMEMBERED_LOOKS = 300
+export const MAX_REMEMBERED_LOOKS = 1000
 const MAX_TAGS = 200
 
 function nameKey(name: string): string {
@@ -44,6 +46,7 @@ export function isCharacterLook(value: unknown): value is CharacterLook {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
   return (
+    (record.charId === undefined || typeof record.charId === 'string') &&
     typeof record.name === 'string' &&
     record.name.trim() !== '' &&
     typeof record.fullName === 'string' &&
@@ -64,11 +67,14 @@ export function withLook(
   return [...kept, look].slice(-MAX_REMEMBERED_LOOKS)
 }
 
-/** The look saved for a character, found by her full name first and then her first name. */
+/** The look saved for a character, found by her id, then her full name, then her first name. */
 export function lookFor(
   looks: readonly CharacterLook[],
-  names: readonly string[]
+  names: readonly string[],
+  charId?: string
 ): CharacterLook | null {
+  const byId = charId ? looks.find((one) => one.charId === charId) : undefined
+  if (byId) return byId
   for (const name of names) {
     const key = nameKey(name)
     if (key === '') continue

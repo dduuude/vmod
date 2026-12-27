@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { character, invoke, Lightbox, noNsfwImages, rosterIds, sceneExchangeContext } from '@vx/modkit/renderer'
-import { READER_SPEAKER, customOutfitSlotsIn, imageTypeOf, outfitTagsFor } from '@vx/modkit/shared'
+import { READER_SPEAKER, imageTypeOf } from '@vx/modkit/shared'
 import {
   CheckField,
   SelectField,
@@ -22,7 +22,8 @@ import {
   type SceneViewLine,
   type ModDetailProps
 } from '@vx/modkit/renderer'
-import type { CharacterLook, OutfitOption } from './characterLooks'
+import type { CharacterLook } from './characterLooks'
+import { lookOfCharacter } from './looks'
 import {
   momentCharactersOf,
   momentSummary,
@@ -55,32 +56,8 @@ function momentCharIds(view: SceneView | null): string[] {
   return [...speakers, ...view.present, ...staged]
 }
 
-/** The outfits a game character can wear, her default first. */
-function outfitsOf(found: NonNullable<ReturnType<typeof character>>): OutfitOption[] {
-  const outfits: OutfitOption[] = [
-    { key: 'default', label: 'default', tags: [...found.outfit] },
-    { key: 'pe', label: 'pe', tags: [...outfitTagsFor(found, 'pe')] },
-    { key: 'swim', label: 'swim', tags: [...outfitTagsFor(found, 'swim')] },
-    { key: 'nude', label: 'nude', tags: [...outfitTagsFor(found, 'nude')] }
-  ]
-  for (const slot of customOutfitSlotsIn(Object.keys(found.customOutfits ?? {}))) {
-    const name = found.customOutfits?.[slot]?.name
-    outfits.push({
-      key: slot,
-      label: typeof name === 'string' && name.trim() ? name.toLowerCase().replace(/\s+/g, '') : slot,
-      tags: [...outfitTagsFor(found, slot)]
-    })
-  }
-  return outfits.filter((one) => one.key === 'default' || one.tags.length > 0)
-}
-
 function lookOf(found: NonNullable<ReturnType<typeof character>>): CharacterLook {
-  return {
-    name: found.firstName,
-    fullName: `${found.firstName} ${found.lastName}`.trim(),
-    appearance: [...found.baseAppearance],
-    outfits: outfitsOf(found)
-  }
+  return lookOfCharacter(found, found.charId) ?? { charId: found.charId, name: found.firstName, fullName: found.firstName, appearance: [], outfits: [] }
 }
 
 const momentReaders: MomentReaders = {

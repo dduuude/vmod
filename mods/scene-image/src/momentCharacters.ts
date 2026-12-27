@@ -36,7 +36,7 @@ export function momentCharactersOf(
     }
     const named = readers.nameOf(charId)
     if (!named) continue
-    const look = lookFor(remembered, [`${named.firstName} ${named.lastName}`, named.firstName])
+    const look = lookFor(remembered, [`${named.firstName} ${named.lastName}`, named.firstName], charId)
     found.push(
       look
         ? { charId, name: named.firstName, look, source: 'remembered' }
