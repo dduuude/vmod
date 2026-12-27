@@ -14,6 +14,7 @@ export interface SceneImagePrompt {
   positivePrompt: string
   negativePrompt: string
   styleLoraStrength: number
+  droppedCharacterTags: string[]
 }
 
 const qualityTags = ['masterpiece', 'best quality', 'very aesthetic'] as const
@@ -62,7 +63,22 @@ interface GeneratedSceneDescription {
   visualDescription: string
   sceneTags: string
   negativeTags: string
+  dropCharacterTags: string
 }
+
+const tagAliases = new Map([
+  ['wide', 'wide_shot'],
+  ['medium', 'cowboy_shot'],
+  ['medium_shot', 'cowboy_shot'],
+  ['close', 'close-up'],
+  ['close_up', 'close-up'],
+  ['closeup', 'close-up']
+])
+
+// A character tag that describes who she is, not what she is doing or wearing in the moment.
+const identityTag =
+  /hair|skin|breasts|hips|thighs|waist|freckles|mole|height|body|(^|_)(blue|green|red|brown|purple|pink|yellow|orange|black|white|grey|gray|golden|amber|aqua|heterochromia)_eyes$/
+const protectedLeadingTags = 3
 
 function isGeneratedSceneDescription(value: unknown): value is GeneratedSceneDescription {
   return (
@@ -75,7 +91,9 @@ function isGeneratedSceneDescription(value: unknown): value is GeneratedSceneDes
     typeof value.sceneTags === 'string' &&
     value.sceneTags.trim() !== '' &&
     'negativeTags' in value &&
-    typeof value.negativeTags === 'string'
+    typeof value.negativeTags === 'string' &&
+    'dropCharacterTags' in value &&
+    typeof value.dropCharacterTags === 'string'
   )
 }
 
@@ -84,6 +102,7 @@ function sceneTagsOf(text: string): string[] {
     text
       .split(',')
       .map((tag) => tag.trim().toLowerCase().replace(/\s+/g, '_'))
+      .map((tag) => tagAliases.get(tag) ?? tag)
       .filter(
         (tag) =>
           tag !== '' &&
@@ -113,6 +132,26 @@ function generatedNegativeTagsOf(text: string): string[] {
   )]
 }
 
+/**
+ * One character's tags without the ones the model asked to drop for this moment. The first few
+ * tags (her subject tag and the LoRA's trigger word) and any tag that describes who she is are
+ * always kept, whatever was asked.
+ */
+function characterTagsFor(
+  tags: readonly string[],
+  asked: ReadonlySet<string>
+): { kept: string[]; dropped: string[] } {
+  const kept: string[] = []
+  const dropped: string[] = []
+  tags.forEach((tag, index) => {
+    const key = tag.trim().toLowerCase().replace(/\s+/g, '_')
+    const droppable =
+      index >= protectedLeadingTags && !identityTag.test(key) && asked.has(key)
+    ;(droppable ? dropped : kept).push(tag)
+  })
+  return { kept, dropped }
+}
+
 function joinTagGroups(groups: readonly (readonly string[])[]): string {
   return groups
     .map((group) => group.filter((tag) => tag.length > 0).join(', '))
@@ -137,32 +176,33 @@ export async function makeSceneImagePrompt(
         'Focus on the last few visible lines as the moment being illustrated; use earlier lines only as context.',
         'Work out what is happening now and which characters are acting or reacting, and make their action or interaction explicit in the scene tags.',
         'When Camera style is auto, choose framing that suits the moment: close for an emotional beat, medium for a conversation, or wide for movement or a location reveal. Otherwise, prefer the requested wide, medium, or close framing.',
-        'Add camera-angle tags such as from_above, from_behind, or over_the_shoulder only when the text implies that viewpoint.',
-        "Derive each character's gaze direction or target and expression from the story; do not default to smiling at the viewer.",
-        'Keep the action and the setting cues that matter to the moment visible in the composition.',
-        'Avoid generic pose or viewer-facing tags such as standing, dynamic_pose, looking_at_viewer, or portrait unless the visible text calls for them.',
-        'Write concise comma-separated positive tags for the moment: action, gaze, expression, framing, camera angle, location, props, mood, and lighting.',
-        'Also return comma-separated negativeTags for generic viewer-facing posing, portrait framing, or a simple background only when those conflict with the moment; do not negate anything the text calls for. Use only looking_at_viewer, posing, portrait, and simple_background, or an empty string.',
-        'Do not generate character count, gender, identity, appearance, clothing, or quality tags. Character appearance is supplied by the game and is not yours to alter.',
-        'Do not invent details unsupported by the scene. Write tags in lowercase booru style, using underscores for multiword tags, with no alternatives.',
-        'Return non-empty visualDescription and sceneTags strings, and a negativeTags string.'
+        'Use only tags that exist on Danbooru and that an anime image model knows; never invent compound tags such as looking_towards_barista or clutching_planner. Prefer these where they fit: framing wide_shot, full_body, cowboy_shot, upper_body, close-up; angle from_side, from_behind, from_above, from_below, from_outside, over_the_shoulder, dutch_angle; gaze looking_to_the_side, looking_at_another, looking_away, looking_back, looking_down, looking_up; posture standing, sitting, walking, running, leaning_forward, kneeling, lying; and plain tags for objects and places such as holding, window, door, indoors, outdoors, cafe.',
+        "For every character who is drawn, give one posture tag that matches the text, and a gaze and an expression from the story; do not default to smiling at the viewer. Never use sitting, kneeling or lying unless the text says so.",
+        'Keep the action and the setting cues that matter to the moment visible in the composition, and keep the list focused: about twelve to eighteen scene tags, most important first.',
+        'Avoid viewer-facing tags such as dynamic_pose, looking_at_viewer, or portrait unless the visible text calls for them.',
+        'Clothing: add clothing tags only for what the visible text states (for example school_uniform); never invent clothes.',
+        'Return negativeTags as comma-separated tags for generic viewer-facing posing, portrait framing, or a simple background only when those conflict with the moment; do not negate anything the text calls for. Use only looking_at_viewer, posing, portrait, and simple_background, or an empty string.',
+        'Return dropCharacterTags as a comma-separated list copied exactly from the supplied character tags: only the tags that contradict this moment, namely expression, attitude or personality tags that do not fit what the text shows, poses, and clothing or accessories the text replaces with something else. Never list tags for hair, eyes, skin or body, and never list a tag that does not contradict the text. Use an empty string if none do.',
+        'Do not generate character count, gender, identity, or quality tags. Do not invent details unsupported by the scene. Write tags in lowercase booru style, using underscores for multiword tags, with no alternatives.',
+        'Return non-empty visualDescription and sceneTags strings, and negativeTags and dropCharacterTags strings.'
       ].join(' '),
       user: [
         `Visible scene text:\n${sourceText}`,
         `Camera style preference: ${settings.cameraStyle}`,
         `Extra positive tags to always add:\n${settings.extraPositiveTags.trim() || 'None.'}`,
-        `Present characters' game-authored appearance tags (fixed, not to be regenerated):\n${characterTagGroups
+        `Characters' game-authored tags (already in the prompt; you may only list some of them in dropCharacterTags):\n${characterTagGroups
           .map((tags) => tags.join(', '))
           .filter(Boolean)
           .join('\n') || 'No character appearance tags are available.'}`
       ].join('\n\n'),
       schema: objectSchema(
         'scene_image_prompt',
-        ['visualDescription', 'sceneTags', 'negativeTags'],
+        ['visualDescription', 'sceneTags', 'negativeTags', 'dropCharacterTags'],
         {
           visualDescription: { type: 'string' },
           sceneTags: { type: 'string' },
-          negativeTags: { type: 'string' }
+          negativeTags: { type: 'string' },
+          dropCharacterTags: { type: 'string' }
         }
       )
     },
@@ -174,16 +214,25 @@ export async function makeSceneImagePrompt(
     throw new Error('The model did not return a complete scene description.')
   }
 
-  const characterTags = [...new Set(characterTagGroups.flat())]
+  const asked = new Set(extraTagsOf(result.data.dropCharacterTags))
+  const characterTags: string[] = []
+  const droppedCharacterTags: string[] = []
+  for (const group of characterTagGroups) {
+    const { kept, dropped } = characterTagsFor(group, asked)
+    characterTags.push(...kept)
+    droppedCharacterTags.push(...dropped)
+  }
+  const keptCharacterTags = [...new Set(characterTags)]
   const sceneTags = sceneTagsOf(result.data.sceneTags)
   const extraTags = extraTagsOf(settings.extraPositiveTags)
-  const positiveTags = new Set([...characterTags, ...sceneTags, ...extraTags])
+  const positiveTags = new Set([...keptCharacterTags, ...sceneTags, ...extraTags])
   const generatedNegatives = generatedNegativeTagsOf(result.data.negativeTags)
     .filter((tag) => !positiveTags.has(tag))
   return {
     visualDescription: result.data.visualDescription.trim(),
-    positivePrompt: joinTagGroups([qualityTags, characterTags, sceneTags, extraTags]),
+    positivePrompt: joinTagGroups([qualityTags, keptCharacterTags, sceneTags, extraTags]),
     negativePrompt: [...qualityNegativeTags, ...generatedNegatives].join(', '),
-    styleLoraStrength: settings.styleLoraStrength
+    styleLoraStrength: settings.styleLoraStrength,
+    droppedCharacterTags: [...new Set(droppedCharacterTags)]
   }
 }

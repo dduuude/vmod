@@ -522,6 +522,9 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
             {promptLora
               ? `Character LoRA used: ${promptLora.owner}.`
               : 'No character LoRA used.'}
+            {prompt.droppedCharacterTags.length > 0
+              ? ` Left out because they conflict with the scene: ${prompt.droppedCharacterTags.join(', ')}.`
+              : ''}
           </p>
         )}
         {prompt && (
