@@ -17,6 +17,8 @@ export interface SceneImagePrompt {
   styleLoraStrength: number
   droppedCharacterTags: string[]
   outfitsUsed: string[]
+  /** One line per person: what they do and where, the player's included though never drawn. */
+  peopleNotes: string[]
 }
 
 const qualityTags = ['masterpiece', 'best quality', 'very aesthetic', 'game_cg'] as const
@@ -64,6 +66,7 @@ function visibleSceneText(view: SceneView | null): string {
 }
 
 interface GeneratedSceneDescription {
+  people: string
   visualDescription: string
   sceneTags: string
   negativeTags: string
@@ -83,6 +86,8 @@ const tagAliases = new Map([
 // A tag in her appearance that names clothes, left out when she wears something other than her default.
 const clothingTag =
   /shirt|blouse|skirt|(^|_)top$|dress|uniform|shorts|pants|jeans|jacket|coat|hoodie|sweater|cardigan|bra$|panties|swimsuit|bikini|leotard|bodysuit|lingerie|heels|boots|shoes|socks|thighhighs|stockings|pantyhose|clothes|clothing|outfit|cleavage/
+// Tags that say how many people are drawn; the prompt states the count once for everyone.
+const subjectTag = /^(\d+(girl|girls|boy|boys|other|others)|solo|multiple_girls|multiple_boys)$/
 const showcaseTags = new Set([
   'seductive',
   'seductive_smile',
@@ -98,6 +103,8 @@ function isGeneratedSceneDescription(value: unknown): value is GeneratedSceneDes
   return (
     typeof value === 'object' &&
     value !== null &&
+    'people' in value &&
+    typeof value.people === 'string' &&
     'visualDescription' in value &&
     typeof value.visualDescription === 'string' &&
     value.visualDescription.trim() !== '' &&
@@ -156,9 +163,26 @@ function characterTagsFor(
   const changed = outfit.key !== 'default'
   for (const tag of look.appearance) {
     const key = tag.trim().toLowerCase().replace(/\s+/g, '_')
+    if (subjectTag.test(key)) continue
     ;(showcaseTags.has(key) || (changed && clothingTag.test(key)) ? dropped : kept).push(tag)
   }
   return { kept: [...kept, ...outfit.tags], dropped }
+}
+
+/** The people-count tags for the characters drawn: 2girls, or 1boy, 1girl, and solo for one. */
+function countTagsOf(looks: readonly CharacterLook[]): string[] {
+  let boys = 0
+  let girls = 0
+  for (const look of looks) {
+    const tags = look.appearance.map((tag) => tag.trim().toLowerCase())
+    if (tags.some((tag) => tag === '1boy')) boys += 1
+    else girls += 1
+  }
+  const tags: string[] = []
+  if (boys > 0) tags.push(boys === 1 ? '1boy' : `${boys}boys`)
+  if (girls > 0) tags.push(girls === 1 ? '1girl' : `${girls}girls`)
+  if (boys + girls === 1) tags.push('solo')
+  return tags
 }
 
 function normalName(text: string): string {
@@ -210,6 +234,7 @@ export async function makeSceneImagePrompt(
       system: [
         'Use only the supplied visible scene text to describe the scene for an anime illustration.',
         'Illustrate a candid still from the ongoing story, not a posed character showcase, composed like a visual novel event picture: steady, eye-level framing with the characters staged naturally in the setting and no exaggerated perspective.',
+        'First write people: one line for each character in the moment, written Name: what they are doing right now, and where they are (for example Sophie: walks in through the door, at the door). If the player takes part, add a line written You: what the player is doing. Then write the scene tags so that each person has their own action, posture and place from these lines.',
         'Focus on the last few visible lines as the moment being illustrated; use earlier lines only as context.',
         'Work out what is happening now and which characters are acting or reacting, and make their action or interaction explicit in the scene tags.',
         'When Camera style is auto, choose framing that suits the moment: close for an emotional beat, medium for a conversation, or wide for movement or a location reveal. Otherwise, prefer the requested wide, medium, or close framing.',
@@ -220,12 +245,13 @@ export async function makeSceneImagePrompt(
         "Outfits: each character's outfit tags are added for you, so never repeat them. Choose one outfit name per character from her list: pe only for gym or sports class, swim only at a pool or beach or when the text puts her in swimwear, nude only when the text clearly shows her undressed, a custom outfit only when the text fits its name, and default otherwise or when unsure. Return outfits as one line per character, written Name: outfit. Add clothing tags only for extra items the text states, such as a towel or a coat; never invent clothes.",
         'Return negativeTags as comma-separated tags for generic viewer-facing posing, portrait framing, or a simple background only when those conflict with the moment; do not negate anything the text calls for. Use only looking_at_viewer, posing, portrait, and simple_background, or an empty string.',
         'Do not generate character count, gender, identity, or quality tags. Do not invent details unsupported by the scene. Write tags in lowercase booru style, using underscores for multiword tags, with no alternatives.',
-        'Return non-empty visualDescription and sceneTags strings, a negativeTags string and an outfits string.'
+        'Return non-empty people, visualDescription and sceneTags strings, a negativeTags string and an outfits string.'
       ].join(' '),
       user: [
         `Visible scene text:\n${sourceText}`,
         `Camera style preference: ${settings.cameraStyle}`,
         `Extra positive tags to always add:\n${settings.extraPositiveTags.trim() || 'None.'}`,
+        `Characters drawn: ${looks.map((look) => look.name).join(', ') || 'none known'}. The player is called You and is never drawn.`,
         `Characters' outfits to choose from (their appearance tags are already in the prompt):\n${looks
           .map(
             (look) =>
@@ -237,8 +263,9 @@ export async function makeSceneImagePrompt(
       ].join('\n\n'),
       schema: objectSchema(
         'scene_image_prompt',
-        ['visualDescription', 'sceneTags', 'negativeTags', 'outfits'],
+        ['people', 'visualDescription', 'sceneTags', 'negativeTags', 'outfits'],
         {
+          people: { type: 'string' },
           visualDescription: { type: 'string' },
           sceneTags: { type: 'string' },
           negativeTags: { type: 'string' },
@@ -267,16 +294,19 @@ export async function makeSceneImagePrompt(
     if (look.outfits.length > 1) outfitsUsed.push(`${look.name}: ${outfit.label}`)
   })
   const keptCharacterTags = [...new Set(characterTags)]
+  const countTags = countTagsOf(looks)
   const sceneTags = sceneTagsOf(result.data.sceneTags).filter(
     (tag) => !keptCharacterTags.includes(tag)
   )
   const extraTags = extraTagsOf(settings.extraPositiveTags)
-  const positiveTags = new Set([...keptCharacterTags, ...sceneTags, ...extraTags])
+  const positiveTags = new Set([...countTags, ...keptCharacterTags, ...sceneTags, ...extraTags])
   const generatedNegatives = generatedNegativeTagsOf(result.data.negativeTags)
     .filter((tag) => !positiveTags.has(tag))
   return {
     visualDescription: result.data.visualDescription.trim(),
-    positivePrompt: joinTagGroups([qualityTags, keptCharacterTags, sceneTags, extraTags]),
+    positivePrompt: settings.sceneTagsFirst
+      ? joinTagGroups([qualityTags, countTags, sceneTags, keptCharacterTags, extraTags])
+      : joinTagGroups([qualityTags, countTags, keptCharacterTags, sceneTags, extraTags]),
     negativePrompt: [
       ...qualityNegativeTags,
       ...generatedNegatives,
@@ -284,6 +314,10 @@ export async function makeSceneImagePrompt(
     ].join(', '),
     styleLoraStrength: settings.styleLoraStrength,
     droppedCharacterTags: [...new Set(droppedCharacterTags)],
-    outfitsUsed
+    outfitsUsed,
+    peopleNotes: result.data.people
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
   }
 }

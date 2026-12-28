@@ -159,7 +159,8 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
     settings.styleLoraStrength !== savedSettings.styleLoraStrength ||
     settings.extraPositiveTags !== savedSettings.extraPositiveTags ||
     settings.cameraStyle !== savedSettings.cameraStyle ||
-    settings.imageQuality !== savedSettings.imageQuality
+    settings.imageQuality !== savedSettings.imageQuality ||
+    settings.sceneTagsFirst !== savedSettings.sceneTagsFirst
 
   const updateSettings = (next: SceneImageSettings): void => {
     setSettings(next)
@@ -275,6 +276,13 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
           }
           updateSettings({ ...settings, imageQuality })
         }}
+        disabled={disabled}
+      />
+      <CheckField
+        id="scene-image-scene-tags-first"
+        label="Put the scene tags before the characters' looks"
+        checked={settings.sceneTagsFirst}
+        onChange={(sceneTagsFirst) => updateSettings({ ...settings, sceneTagsFirst })}
         disabled={disabled}
       />
       {(loadError || saveError) && (
@@ -531,6 +539,11 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
               />
             </label>
           </div>
+        )}
+        {prompt && prompt.peopleNotes.length > 0 && (
+          <p className="scene-image-progress">
+            Who does what: {prompt.peopleNotes.join(' | ')}
+          </p>
         )}
         {prompt && (
           <p className="scene-image-progress">

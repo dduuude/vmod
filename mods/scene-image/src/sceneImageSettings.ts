@@ -6,13 +6,15 @@ export interface SceneImageSettings {
   extraPositiveTags: string
   cameraStyle: CameraStyle
   imageQuality: ImageQuality
+  sceneTagsFirst: boolean
 }
 
 export const DEFAULT_SCENE_IMAGE_SETTINGS: SceneImageSettings = {
   styleLoraStrength: 1,
   extraPositiveTags: '',
   cameraStyle: 'auto',
-  imageQuality: 'faces'
+  imageQuality: 'faces',
+  sceneTagsFirst: true
 }
 
 export function isCameraStyle(value: unknown): value is CameraStyle {
@@ -42,7 +44,8 @@ export function sceneImageSettingsOf(value: unknown): SceneImageSettings | null 
     isStyleLoraStrength(merged.styleLoraStrength) &&
     typeof merged.extraPositiveTags === 'string' &&
     isCameraStyle(merged.cameraStyle) &&
-    isImageQuality(merged.imageQuality)
+    isImageQuality(merged.imageQuality) &&
+    typeof merged.sceneTagsFirst === 'boolean'
   )
     ? merged
     : null
