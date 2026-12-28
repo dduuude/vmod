@@ -169,7 +169,7 @@ function characterTagsFor(
   return { kept: [...kept, ...outfit.tags], dropped }
 }
 
-/** The people-count tags for the characters drawn: 2girls, or 1boy, 1girl, and solo for one. */
+/** The people-count tags for the characters drawn: 2girls, or 1boy, 1girl. */
 function countTagsOf(looks: readonly CharacterLook[]): string[] {
   let boys = 0
   let girls = 0
@@ -181,7 +181,6 @@ function countTagsOf(looks: readonly CharacterLook[]): string[] {
   const tags: string[] = []
   if (boys > 0) tags.push(boys === 1 ? '1boy' : `${boys}boys`)
   if (girls > 0) tags.push(girls === 1 ? '1girl' : `${girls}girls`)
-  if (boys + girls === 1) tags.push('solo')
   return tags
 }
 
@@ -241,6 +240,7 @@ export async function makeSceneImagePrompt(
         'Use only tags that exist on Danbooru and that an anime image model knows; never invent compound tags such as looking_towards_barista or clutching_planner. Prefer these where they fit: framing wide_shot, full_body, cowboy_shot, upper_body, close-up; angle from_side, from_behind, from_above, from_below, from_outside, over_the_shoulder, dutch_angle; gaze looking_to_the_side, looking_at_another, looking_away, looking_back, looking_down, looking_up; posture standing, sitting, walking, running, leaning_forward, kneeling, lying; and plain tags for objects and places such as holding, window, door, indoors, outdoors, cafe.',
         "For every character who is drawn, give one posture tag that matches the text, and a gaze and an expression from the story; do not default to smiling at the viewer. Never use sitting, kneeling or lying unless the text says so.",
         'Keep the action and the setting cues that matter to the moment visible in the composition, and keep the list focused: about twelve to eighteen scene tags, most important first.',
+        'Other people in the scene who are not among the characters drawn, such as a barista or a passer-by, are background figures: give them only plain tags such as faceless_female or faceless_male, and never a hair colour, clothing or any colour tag for them, because the image model would put it on the drawn characters.',
         'Avoid viewer-facing tags such as dynamic_pose, looking_at_viewer, or portrait unless the visible text calls for them.',
         "Outfits: each character's outfit tags are added for you, so never repeat them. Choose one outfit name per character from her list: pe only for gym or sports class, swim only at a pool or beach or when the text puts her in swimwear, nude only when the text clearly shows her undressed, a custom outfit only when the text fits its name, and default otherwise or when unsure. Return outfits as one line per character, written Name: outfit. Add clothing tags only for extra items the text states, such as a towel or a coat; never invent clothes.",
         'Return negativeTags as comma-separated tags for generic viewer-facing posing, portrait framing, or a simple background only when those conflict with the moment; do not negate anything the text calls for. Use only looking_at_viewer, posing, portrait, and simple_background, or an empty string.',
