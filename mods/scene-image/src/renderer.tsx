@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { character, invoke, Lightbox, noNsfwImages, rosterIds, sceneExchangeContext } from '@vx/modkit/renderer'
+import { character, invoke, noNsfwImages, rosterIds, sceneExchangeContext } from '@vx/modkit/renderer'
 import { READER_SPEAKER, imageTypeOf } from '@vx/modkit/shared'
 import {
   CheckField,
@@ -25,6 +25,12 @@ import {
   type ModDetailProps
 } from '@vx/modkit/renderer'
 import type { CharacterLook } from './characterLooks'
+import {
+  dismissSceneImage,
+  setSceneImage,
+  setSceneImageMode,
+  useSceneImage
+} from './sceneImageStore'
 import { lookOfCharacter } from './looks'
 import {
   momentCharactersOf,
@@ -339,7 +345,8 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     cachedPrompt && cachedPrompt.text === sceneText(visibleSceneLines(view)) ? cachedPrompt.prompt : null
   )
   const [advanced, setAdvanced] = useState(false)
-  const [viewing, setViewing] = useState(false)
+  const sceneImage = useSceneImage()
+  const advancedRef = useRef(false)
   const [promptError, setPromptError] = useState<string | null>(null)
   const [makingPrompt, setMakingPrompt] = useState(false)
   const [rendering, setRendering] = useState(false)
@@ -350,7 +357,6 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     cachedPrompt && cachedPrompt.text === sceneText(visibleSceneLines(view)) ? cachedPrompt.moment : null
   )
   const [renderElapsed, setRenderElapsed] = useState(0)
-  const [renderedImage, setRenderedImage] = useState<string | null>(null)
   const renderController = useRef<AbortController | null>(null)
   const { host, overlayProps } = useModalShell(onClose)
 
@@ -361,9 +367,8 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   }, [])
 
   useEffect(() => {
-    if (!renderedImage) return
-    return () => URL.revokeObjectURL(renderedImage)
-  }, [renderedImage])
+    advancedRef.current = advanced
+  }, [advanced])
 
   if (!host) return null
 
@@ -508,8 +513,8 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         return
       }
       const imageUrl = URL.createObjectURL(new Blob([result.data.slice()], { type: mimeType }))
-      setRenderedImage(imageUrl)
-      setViewing(true)
+      setSceneImage(imageUrl)
+      if (!advancedRef.current) onClose()
     } catch (error) {
       setRenderError(
         error instanceof Error ? error.message : 'The scene image could not be rendered.'
@@ -562,14 +567,17 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
               Try again
             </motion.button>
           )}
-          {renderedImage && !viewing && (
+          {sceneImage.url && sceneImage.mode === 'hidden' && (
             <motion.button
               className="vu-btn vu-btn--quiet"
               type="button"
               {...gestures(false, quietLift, quietPress)}
-              onClick={() => setViewing(true)}
+              onClick={() => {
+                setSceneImageMode('background')
+                onClose()
+              }}
             >
-              View last image
+              Show last image
             </motion.button>
           )}
         </div>
@@ -716,12 +724,86 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
             Close
           </motion.button>
         </div>
-        {renderedImage && viewing && (
-          <Lightbox src={renderedImage} onClose={() => setViewing(false)} />
-        )}
       </motion.div>
     </motion.div>,
     host
+  )
+}
+
+/** The picture behind the sprites, or over them in full screen; drawn on the game's stage. */
+function SceneImageLayer({
+  sceneMode,
+  cinematic
+}: {
+  sceneMode: boolean
+  cinematic: boolean
+}): JSX.Element | null {
+  const image = useSceneImage()
+  const inScene = sceneMode || cinematic
+
+  // The picture belongs to the scene it was made in: it goes once the scene has been over a while.
+  useEffect(() => {
+    if (inScene) return
+    const timer = window.setTimeout(dismissSceneImage, 2000)
+    return () => window.clearTimeout(timer)
+  }, [inScene])
+
+  if (!image.url || image.mode === 'hidden' || !inScene) return null
+  return (
+    <img
+      className={`scene-image-stage scene-image-stage--${image.mode}`}
+      src={image.url}
+      alt=""
+      onClick={image.mode === 'full' ? () => setSceneImageMode('background') : undefined}
+    />
+  )
+}
+
+/** Hide, full screen and dismiss for the picture on the stage, shown only while there is one. */
+function SceneImageControls({
+  covered,
+  blocked,
+  uiHidden,
+  panelOpen
+}: {
+  covered: boolean
+  blocked: boolean
+  uiHidden: boolean
+  panelOpen: boolean
+}): JSX.Element | null {
+  const image = useSceneImage()
+  if (!image.url || covered || blocked || uiHidden || panelOpen) return null
+  const hidden = image.mode === 'hidden'
+  const full = image.mode === 'full'
+  return (
+    <div className="scene-image-controls" role="group" aria-label="Scene image">
+      <motion.button
+        className="vu-btn vu-btn--quiet"
+        type="button"
+        {...gestures(false, quietLift, quietPress)}
+        onClick={() => setSceneImageMode(hidden ? 'background' : 'hidden')}
+      >
+        {hidden ? 'Show image' : 'Hide image'}
+      </motion.button>
+      {!hidden && (
+        <motion.button
+          className="vu-btn vu-btn--quiet"
+          type="button"
+          {...gestures(false, quietLift, quietPress)}
+          onClick={() => setSceneImageMode(full ? 'background' : 'full')}
+        >
+          {full ? 'Exit full screen' : 'Full screen'}
+        </motion.button>
+      )}
+      <motion.button
+        className="vu-btn vu-btn--quiet"
+        type="button"
+        {...gestures(false, quietLift, quietPress)}
+        onClick={dismissSceneImage}
+      >
+        Dismiss
+      </motion.button>
+    </div>
   )
 }
 
@@ -729,6 +811,8 @@ console.log('[scene-image] Mod loaded')
 
 registerHooks('scene-image', {
   modDetail: (mod) => mod.id === 'scene-image' ? SceneImageSettingsPage : undefined,
+  stageLayer: SceneImageLayer,
+  panelLayer: SceneImageControls,
   scenePlay: {
     creator: true,
     Seat: SceneImageSeat,
