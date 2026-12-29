@@ -9,6 +9,8 @@ import {
   TextField,
   TitleTab,
   gestures,
+  lift,
+  press,
   panelUnderTab,
   quietLift,
   quietPress,
@@ -309,17 +311,44 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
   )
 }
 
+interface CachedPrompt {
+  key: string
+  text: string
+  prompt: SceneImagePrompt
+  moment: string
+}
+
+// The last prompt made, kept so the same scene line is not sent to the AI twice.
+let cachedPrompt: CachedPrompt | null = null
+
+function promptKeyOf(text: string, settings: SceneImageSettings, allowNude: boolean): string {
+  return JSON.stringify([
+    text,
+    settings.cameraStyle,
+    settings.extraPositiveTags,
+    settings.sceneTagsFirst,
+    settings.styleLoraStrength,
+    allowNude
+  ])
+}
+
 function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | null {
   const view = useScene(selectScene)
   const [showFullScene, setShowFullScene] = useState(false)
-  const [prompt, setPrompt] = useState<SceneImagePrompt | null>(null)
+  const [prompt, setPrompt] = useState<SceneImagePrompt | null>(() =>
+    cachedPrompt && cachedPrompt.text === sceneText(visibleSceneLines(view)) ? cachedPrompt.prompt : null
+  )
+  const [advanced, setAdvanced] = useState(false)
+  const [viewing, setViewing] = useState(false)
   const [promptError, setPromptError] = useState<string | null>(null)
   const [makingPrompt, setMakingPrompt] = useState(false)
   const [rendering, setRendering] = useState(false)
   const [renderError, setRenderError] = useState<string | null>(null)
   const [renderStep, setRenderStep] = useState<string | null>(null)
   const [renderNote, setRenderNote] = useState<string | null>(null)
-  const [promptMoment, setPromptMoment] = useState<string | null>(null)
+  const [promptMoment, setPromptMoment] = useState<string | null>(() =>
+    cachedPrompt && cachedPrompt.text === sceneText(visibleSceneLines(view)) ? cachedPrompt.moment : null
+  )
   const [renderElapsed, setRenderElapsed] = useState(0)
   const [renderedImage, setRenderedImage] = useState<string | null>(null)
   const renderController = useRef<AbortController | null>(null)
@@ -341,33 +370,54 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   const lines = showFullScene ? (view?.lines ?? []) : visibleSceneLines(view)
   const visibleText = sceneText(visibleSceneLines(view))
 
+  const loadSettings = async (): Promise<SceneImageSettings> => {
+    const result = await invoke<SceneImageSettings>('scene-image', 'get-settings', [])
+    if (!result.ok) throw new Error(result.error.message)
+    return result.data
+  }
+
+  const buildPrompt = async (settings: SceneImageSettings): Promise<CachedPrompt> => {
+    const allowNude = !noNsfwImages()
+    const remembered = await invoke<CharacterLook[]>('scene-image', 'get-characters', [])
+    const moment = momentCharactersOf(
+      momentCharIds(view),
+      remembered.ok ? remembered.data : [],
+      momentReaders
+    )
+    const looks = moment.flatMap((one) => (one.look ? [one.look] : []))
+    const made = await makeSceneImagePrompt(view, looks, settings, allowNude)
+    const fromGame = moment.flatMap((one) =>
+      one.source === 'game' && one.look ? [one.look] : []
+    )
+    if (fromGame.length > 0) {
+      void invoke('scene-image', 'remember-characters', [fromGame]).catch(() => undefined)
+    }
+    return {
+      key: promptKeyOf(visibleText, settings, allowNude),
+      text: visibleText,
+      prompt: made,
+      moment: momentSummary(moment)
+    }
+  }
+
+  const showPrompt = (next: CachedPrompt): void => {
+    cachedPrompt = next
+    setPrompt(next.prompt)
+    setPromptMoment(next.moment)
+  }
+
+  const editPrompt = (next: SceneImagePrompt): void => {
+    setPrompt(next)
+    if (cachedPrompt) cachedPrompt = { ...cachedPrompt, prompt: next }
+  }
+
   const makePrompt = async (): Promise<void> => {
     setMakingPrompt(true)
     setPromptError(null)
     setPrompt(null)
     setPromptMoment(null)
     try {
-      const settingsResult = await invoke<SceneImageSettings>(
-        'scene-image',
-        'get-settings',
-        []
-      )
-      if (!settingsResult.ok) throw new Error(settingsResult.error.message)
-      const remembered = await invoke<CharacterLook[]>('scene-image', 'get-characters', [])
-      const moment = momentCharactersOf(
-        momentCharIds(view),
-        remembered.ok ? remembered.data : [],
-        momentReaders
-      )
-      const looks = moment.flatMap((one) => (one.look ? [one.look] : []))
-      setPrompt(
-        await makeSceneImagePrompt(view, looks, settingsResult.data, !noNsfwImages())
-      )
-      setPromptMoment(momentSummary(moment))
-      const fromGame = moment.flatMap((one) => (one.source === 'game' && one.look ? [one.look] : []))
-      if (fromGame.length > 0) {
-        void invoke('scene-image', 'remember-characters', [fromGame]).catch(() => undefined)
-      }
+      showPrompt(await buildPrompt(await loadSettings()))
     } catch (error) {
       setPromptError(
         error instanceof Error ? error.message : 'The image prompt could not be made.'
@@ -377,8 +427,36 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
     }
   }
 
-  const testRender = async (): Promise<void> => {
-    if (!prompt || rendering) return
+  const makeImage = async (): Promise<void> => {
+    if (makingPrompt || rendering) return
+    setPromptError(null)
+    setRenderError(null)
+    let target: SceneImagePrompt
+    setMakingPrompt(true)
+    try {
+      const settings = await loadSettings()
+      const key = promptKeyOf(visibleText, settings, !noNsfwImages())
+      if (cachedPrompt?.key === key) {
+        target = cachedPrompt.prompt
+        showPrompt(cachedPrompt)
+      } else {
+        const built = await buildPrompt(settings)
+        showPrompt(built)
+        target = built.prompt
+      }
+    } catch (error) {
+      setPromptError(
+        error instanceof Error ? error.message : 'The image prompt could not be made.'
+      )
+      return
+    } finally {
+      setMakingPrompt(false)
+    }
+    await testRender(target)
+  }
+
+  const testRender = async (target: SceneImagePrompt | null): Promise<void> => {
+    if (!target || rendering) return
     setRendering(true)
     setRenderError(null)
     setRenderStep(null)
@@ -414,9 +492,9 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         'scene-image',
         'render',
         [
-          prompt.positivePrompt,
-          prompt.negativePrompt,
-          prompt.styleLoraStrength
+          target.positivePrompt,
+          target.negativePrompt,
+          target.styleLoraStrength
         ],
         { signal: controller.signal }
       )
@@ -431,6 +509,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
       }
       const imageUrl = URL.createObjectURL(new Blob([result.data.slice()], { type: mimeType }))
       setRenderedImage(imageUrl)
+      setViewing(true)
     } catch (error) {
       setRenderError(
         error instanceof Error ? error.message : 'The scene image could not be rendered.'
@@ -457,138 +536,175 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         className="scene-image-panel vu-paper"
         role="dialog"
         aria-modal="true"
-        aria-label="Current scene text"
+        aria-label="Scene image"
         variants={panelUnderTab}
       >
-        <TitleTab>Current scene</TitleTab>
-        <CheckField
-          id="scene-image-show-full"
-          label="Show full scene (debug, spoilers)"
-          checked={showFullScene}
-          onChange={setShowFullScene}
-        />
-        <div className="scene-image-lines">
-          {lines.length > 0 ? (
-            lines.map((line, index) => (
-              <p className="scene-image-line" key={`${index}-${line.speaker}`}>
-                {line.text}
-              </p>
-            ))
-          ) : (
-            <p className="vu-empty">No scene text yet.</p>
-          )}
-        </div>
-        <div className="scene-image-prompt-actions">
+        <TitleTab>Scene image</TitleTab>
+        <div className="scene-image-main-actions">
           <motion.button
-            className="vu-btn vu-btn--quiet"
+            className="vu-btn"
             type="button"
-            disabled={makingPrompt || !visibleText.trim()}
-            aria-busy={makingPrompt}
-            {...gestures(false, quietLift, quietPress)}
-            onClick={() => void makePrompt()}
+            disabled={makingPrompt || rendering || !visibleText.trim()}
+            aria-busy={makingPrompt || rendering}
+            {...gestures(false, lift, press)}
+            onClick={() => void makeImage()}
           >
-            Make image prompt
+            Make image
           </motion.button>
-          {makingPrompt && (
-            <p className="scene-image-progress" role="status">
-              Making image prompt…
-            </p>
-          )}
-        </div>
-        {promptError && (
-          <p className="scene-image-error" role="alert">
-            Could not make image prompt: {promptError}
-          </p>
-        )}
-        {prompt && (
-          <div className="scene-image-prompt-fields">
-            <label className="scene-image-prompt-field" htmlFor="scene-image-description">
-              Visual description
-              <textarea
-                id="scene-image-description"
-                className="vu-input vu-input--multiline"
-                rows={3}
-                value={prompt.visualDescription}
-                onChange={(event) =>
-                  setPrompt({ ...prompt, visualDescription: event.currentTarget.value })
-                }
-              />
-            </label>
-            <label className="scene-image-prompt-field" htmlFor="scene-image-positive">
-              Positive prompt
-              <textarea
-                id="scene-image-positive"
-                className="vu-input vu-input--multiline"
-                rows={4}
-                value={prompt.positivePrompt}
-                onChange={(event) =>
-                  setPrompt({ ...prompt, positivePrompt: event.currentTarget.value })
-                }
-              />
-            </label>
-            <label className="scene-image-prompt-field" htmlFor="scene-image-negative">
-              Negative prompt
-              <textarea
-                id="scene-image-negative"
-                className="vu-input vu-input--multiline"
-                rows={3}
-                value={prompt.negativePrompt}
-                onChange={(event) =>
-                  setPrompt({ ...prompt, negativePrompt: event.currentTarget.value })
-                }
-              />
-            </label>
-          </div>
-        )}
-        {prompt && prompt.peopleNotes.length > 0 && (
-          <p className="scene-image-progress">
-            Who does what: {prompt.peopleNotes.join(' | ')}
-          </p>
-        )}
-        {prompt && (
-          <p className="scene-image-progress">
-            {promptMoment ? `In this moment: ${promptMoment}. ` : ''}
-            {prompt.outfitsUsed.length > 0 ? `Outfits: ${prompt.outfitsUsed.join(', ')}. ` : ''}
-            {prompt.droppedCharacterTags.length > 0
-              ? `Left out because they conflict with the scene: ${prompt.droppedCharacterTags.join(', ')}.`
-              : ''}
-          </p>
-        )}
-        {prompt && (
-          <div className="scene-image-render-actions">
+          {prompt && (
             <motion.button
               className="vu-btn vu-btn--quiet"
               type="button"
-              disabled={rendering || !prompt.positivePrompt.trim()}
-              aria-busy={rendering}
+              disabled={makingPrompt || rendering || !prompt.positivePrompt.trim()}
               {...gestures(false, quietLift, quietPress)}
-              onClick={() => void testRender()}
+              onClick={() => void testRender(prompt)}
             >
-              Test render
+              Try again
             </motion.button>
-            {rendering && (
-              <p className="scene-image-progress" role="status" aria-live="polite">
-                {renderStep ? (
-                  `${renderStep} · ${renderElapsed}s`
-                ) : (
-                  <>
-                    <span className="scene-image-spinner" aria-hidden="true" />
-                    Rendering… {renderElapsed}s
-                  </>
-                )}
-              </p>
-            )}
-          </div>
+          )}
+          {renderedImage && !viewing && (
+            <motion.button
+              className="vu-btn vu-btn--quiet"
+              type="button"
+              {...gestures(false, quietLift, quietPress)}
+              onClick={() => setViewing(true)}
+            >
+              View last image
+            </motion.button>
+          )}
+        </div>
+        {(makingPrompt || rendering) && (
+          <p className="scene-image-progress" role="status" aria-live="polite">
+            <span className="scene-image-spinner" aria-hidden="true" />
+            {makingPrompt
+              ? 'Writing the prompt…'
+              : renderStep
+                ? `${renderStep} · ${renderElapsed}s`
+                : `Rendering… ${renderElapsed}s`}
+          </p>
         )}
-        {renderNote && (
-          <p className="scene-image-progress" role="status">
-            {renderNote}
+        {promptError && (
+          <p className="scene-image-error" role="alert">
+            Could not make image prompt: {promptError}
           </p>
         )}
         {renderError && (
           <p className="scene-image-error" role="alert">
             Could not render image: {renderError}
           </p>
+        )}
+        {renderNote && (
+          <p className="scene-image-progress" role="status">
+            {renderNote}
+          </p>
+        )}
+        {promptMoment && promptMoment.includes('not known yet') && (
+          <p className="scene-image-progress">{promptMoment}</p>
+        )}
+        <CheckField
+          id="scene-image-advanced"
+          label="Advanced: scene text and prompts"
+          checked={advanced}
+          onChange={setAdvanced}
+        />
+        {advanced && (
+          <>
+            <CheckField
+              id="scene-image-show-full"
+              label="Show full scene (debug, spoilers)"
+              checked={showFullScene}
+              onChange={setShowFullScene}
+            />
+            <div className="scene-image-lines">
+              {lines.length > 0 ? (
+                lines.map((line, index) => (
+                  <p className="scene-image-line" key={`${index}-${line.speaker}`}>
+                    {line.text}
+                  </p>
+                ))
+              ) : (
+                <p className="vu-empty">No scene text yet.</p>
+              )}
+            </div>
+            <div className="scene-image-prompt-actions">
+              <motion.button
+                className="vu-btn vu-btn--quiet"
+                type="button"
+                disabled={makingPrompt || rendering || !visibleText.trim()}
+                {...gestures(false, quietLift, quietPress)}
+                onClick={() => void makePrompt()}
+              >
+                Make image prompt
+              </motion.button>
+              {prompt && (
+                <motion.button
+                  className="vu-btn vu-btn--quiet"
+                  type="button"
+                  disabled={makingPrompt || rendering || !prompt.positivePrompt.trim()}
+                  {...gestures(false, quietLift, quietPress)}
+                  onClick={() => void testRender(prompt)}
+                >
+                  Render this prompt
+                </motion.button>
+              )}
+            </div>
+            {prompt && (
+              <div className="scene-image-prompt-fields">
+                <label className="scene-image-prompt-field" htmlFor="scene-image-description">
+                  Visual description
+                  <textarea
+                    id="scene-image-description"
+                    className="vu-input vu-input--multiline"
+                    rows={3}
+                    value={prompt.visualDescription}
+                    onChange={(event) =>
+                      editPrompt({ ...prompt, visualDescription: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <label className="scene-image-prompt-field" htmlFor="scene-image-positive">
+                  Positive prompt
+                  <textarea
+                    id="scene-image-positive"
+                    className="vu-input vu-input--multiline"
+                    rows={4}
+                    value={prompt.positivePrompt}
+                    onChange={(event) =>
+                      editPrompt({ ...prompt, positivePrompt: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                <label className="scene-image-prompt-field" htmlFor="scene-image-negative">
+                  Negative prompt
+                  <textarea
+                    id="scene-image-negative"
+                    className="vu-input vu-input--multiline"
+                    rows={3}
+                    value={prompt.negativePrompt}
+                    onChange={(event) =>
+                      editPrompt({ ...prompt, negativePrompt: event.currentTarget.value })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+            {prompt && prompt.peopleNotes.length > 0 && (
+              <p className="scene-image-progress">
+                Who does what: {prompt.peopleNotes.join(' | ')}
+              </p>
+            )}
+            {prompt && (
+              <p className="scene-image-progress">
+                {promptMoment ? `In this moment: ${promptMoment}. ` : ''}
+                {prompt.outfitsUsed.length > 0
+                  ? `Outfits: ${prompt.outfitsUsed.join(', ')}. `
+                  : ''}
+                {prompt.droppedCharacterTags.length > 0
+                  ? `Left out because they conflict with the scene: ${prompt.droppedCharacterTags.join(', ')}.`
+                  : ''}
+              </p>
+            )}
+          </>
         )}
         <div className="vu-foot">
           <motion.button
@@ -600,8 +716,8 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
             Close
           </motion.button>
         </div>
-        {renderedImage && (
-          <Lightbox src={renderedImage} onClose={() => setRenderedImage(null)} />
+        {renderedImage && viewing && (
+          <Lightbox src={renderedImage} onClose={() => setViewing(false)} />
         )}
       </motion.div>
     </motion.div>,

@@ -80,6 +80,7 @@
   gap: 12px;
 }
 
+.scene-image-main-actions,
 .scene-image-render-actions {
   display: flex;
   align-items: center;
