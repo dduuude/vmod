@@ -168,7 +168,8 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
     settings.extraPositiveTags !== savedSettings.extraPositiveTags ||
     settings.cameraStyle !== savedSettings.cameraStyle ||
     settings.imageQuality !== savedSettings.imageQuality ||
-    settings.sceneTagsFirst !== savedSettings.sceneTagsFirst
+    settings.sceneTagsFirst !== savedSettings.sceneTagsFirst ||
+    settings.saveImages !== savedSettings.saveImages
 
   const updateSettings = (next: SceneImageSettings): void => {
     setSettings(next)
@@ -287,6 +288,13 @@ function SceneImageSettingsPage({ mod }: ModDetailProps): JSX.Element {
         disabled={disabled}
       />
       <CheckField
+        id="scene-image-save-images"
+        label="Save every image (data/mod-data/scene-image/images)"
+        checked={settings.saveImages}
+        onChange={(saveImages) => updateSettings({ ...settings, saveImages })}
+        disabled={disabled}
+      />
+      <CheckField
         id="scene-image-scene-tags-first"
         label="Put the scene tags before the characters' looks"
         checked={settings.sceneTagsFirst}
@@ -322,6 +330,8 @@ interface CachedPrompt {
   text: string
   prompt: SceneImagePrompt
   moment: string
+  /** The first names of the characters drawn, for naming a saved image. */
+  label: string
 }
 
 // The last prompt made, kept so the same scene line is not sent to the AI twice.
@@ -401,7 +411,8 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
       key: promptKeyOf(visibleText, settings, allowNude),
       text: visibleText,
       prompt: made,
-      moment: momentSummary(moment)
+      moment: momentSummary(moment),
+      label: looks.map((look) => look.name).join('-')
     }
   }
 
@@ -461,6 +472,7 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
   }
 
   const testRender = async (target: SceneImagePrompt | null): Promise<void> => {
+    const imageLabel = cachedPrompt?.label ?? ''
     if (!target || rendering) return
     setRendering(true)
     setRenderError(null)
@@ -499,7 +511,8 @@ function SceneImagePanel({ theme, onClose }: ScenePanelProps): JSX.Element | nul
         [
           target.positivePrompt,
           target.negativePrompt,
-          target.styleLoraStrength
+          target.styleLoraStrength,
+          imageLabel
         ],
         { signal: controller.signal }
       )

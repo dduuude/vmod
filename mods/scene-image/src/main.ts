@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   modDataPath,
@@ -7,6 +7,7 @@ import {
   writeAtomicJson,
   type InvokeContext
 } from '@vx/modkit/main'
+import { imageTypeOf } from '@vx/modkit/shared'
 import { isCharacterLook, withLook, type CharacterLook } from './characterLooks'
 import { lookOfCharacter } from './looks'
 import {
@@ -209,6 +210,32 @@ async function getGameLooks(): Promise<CharacterLook[]> {
   }
 }
 
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp'
+}
+
+function twoDigits(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/** Writes a finished image into the mod's images folder, named for when it was made and who is in it. */
+async function keepImage(image: Uint8Array, label: unknown): Promise<void> {
+  const type = imageTypeOf(image)
+  const extension = (type && IMAGE_EXTENSIONS[type]) || 'img'
+  const now = new Date()
+  const stamp =
+    `${now.getFullYear()}-${twoDigits(now.getMonth() + 1)}-${twoDigits(now.getDate())}_` +
+    `${twoDigits(now.getHours())}-${twoDigits(now.getMinutes())}-${twoDigits(now.getSeconds())}`
+  const who = typeof label === 'string' ? label.replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) : ''
+  const folder = join(modDataPath('scene-image'), 'images')
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, `${stamp}${who ? `_${who}` : ''}.${extension}`), image, {
+    flag: 'wx'
+  })
+}
+
 function errorCodeOf(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error)) return null
   return typeof error.code === 'string' ? error.code : null
@@ -253,7 +280,8 @@ export const invoke = {
     { id, senderId, signal }: InvokeContext,
     positive: unknown,
     negative: unknown,
-    styleLoraStrength: unknown
+    styleLoraStrength: unknown,
+    label?: unknown
   ): Promise<Uint8Array> => {
     if (typeof positive !== 'string' || !positive.trim()) {
       throw new Error('A positive prompt is required.')
@@ -268,7 +296,8 @@ export const invoke = {
     const progress: Progress = { step: null, note: null }
     progressBySender.set(senderId, progress)
     try {
-      let quality = (await getSceneImageSettings()).imageQuality
+      const settings = await getSceneImageSettings()
+      let quality = settings.imageQuality
       const template = await readFile(workflowPath, 'utf8')
 
       for (;;) {
@@ -282,7 +311,7 @@ export const invoke = {
         addQualityPass(workflow, quality)
 
         try {
-          return await renderComfyImage(
+          const image = await renderComfyImage(
             id,
             {
               workflow,
@@ -304,6 +333,14 @@ export const invoke = {
               }
             }
           )
+          if (settings.saveImages) {
+            try {
+              await keepImage(image, label)
+            } catch {
+              // A picture that could not be saved is still shown.
+            }
+          }
+          return image
         } catch (error) {
           const code = errorCodeOf(error)
           if (

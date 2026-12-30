@@ -7,6 +7,7 @@ export interface SceneImageSettings {
   cameraStyle: CameraStyle
   imageQuality: ImageQuality
   sceneTagsFirst: boolean
+  saveImages: boolean
 }
 
 export const DEFAULT_SCENE_IMAGE_SETTINGS: SceneImageSettings = {
@@ -14,7 +15,8 @@ export const DEFAULT_SCENE_IMAGE_SETTINGS: SceneImageSettings = {
   extraPositiveTags: '',
   cameraStyle: 'auto',
   imageQuality: 'faces',
-  sceneTagsFirst: true
+  sceneTagsFirst: true,
+  saveImages: true
 }
 
 export function isCameraStyle(value: unknown): value is CameraStyle {
@@ -45,7 +47,8 @@ export function sceneImageSettingsOf(value: unknown): SceneImageSettings | null 
     typeof merged.extraPositiveTags === 'string' &&
     isCameraStyle(merged.cameraStyle) &&
     isImageQuality(merged.imageQuality) &&
-    typeof merged.sceneTagsFirst === 'boolean'
+    typeof merged.sceneTagsFirst === 'boolean' &&
+    typeof merged.saveImages === 'boolean'
   )
     ? merged
     : null
